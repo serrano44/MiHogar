@@ -1,0 +1,445 @@
+/* Pantallas 09 / 09b (describir), 10 (franjas), 11 (revisar), 11b (enviada), 12 / 12b (cita propuesta) */
+
+/* Crea un borrador nuevo de solicitud */
+function nuevoBorrador(pro, urgente) {
+  const p = pro ? Datos.profesional(pro) : null;
+  return {
+    esp: p ? p.esp : '',
+    descripcion: '',
+    urgente: !!urgente,
+    fotos: 0,
+    pros: p ? [p.id] : [],
+    dia: urgente ? 'hoy' : 'mie',
+    franjas: [],
+    recibe: 'marta',
+    otroContacto: '',
+    origen: p ? `/profesionales/${p.id}${urgente ? '?hoy=1' : ''}` : '/'
+  };
+}
+
+/* Título breve para listas: hasta 30 caracteres sin cortar palabras */
+function tituloCorto(texto) {
+  const t = texto.trim();
+  if (t.length <= 30) return t;
+  return t.slice(0, 31).replace(/\s+\S*$/, '').replace(/\s+(de|la|el|en|y|a|del|los|las)$/i, '') + '…';
+}
+
+function textoFranja(f) {
+  return `${Datos.dia(f.dia).corto === 'Hoy' ? 'Hoy' : Datos.dia(f.dia).corto + ' ' + Datos.dia(f.dia).num} ${f.hora}`;
+}
+
+function textoRecibe(b) {
+  if (b.recibe === 'otro') return UI.esc(b.otroContacto);
+  return Datos.contacto(b.recibe).corto;
+}
+
+/* Coste orientativo de 1 h de trabajo con el primer profesional elegido */
+function costeOrientativo(b) {
+  const p = Datos.profesional(b.pros[0]);
+  const urg = b.franjas.some(f => f.dia === 'hoy') && p.urgencia;
+  return {
+    texto: `${p.precioHora} €/h + ${p.desplazamiento} € desplazamiento${urg ? ` + ${p.urgencia} € urgencia` : ''} (IVA incl.)`,
+    total: p.precioHora + p.desplazamiento + (urg ? p.urgencia : 0),
+    urg
+  };
+}
+
+/* 09 · Paso 1 de 3 */
+Pantallas.solicitudNueva = ({ params }) => {
+  if (params.has('pro') || params.has('nuevo') || !Store.get().borrador) {
+    const b = nuevoBorrador(params.get('pro'), params.has('hoy'));
+    /* Desde el catálogo (07) o Equipos (28) llega el servicio ya elegido */
+    if (params.get('esp')) {
+      b.esp = params.get('esp');
+      if (params.has('varios')) b.pros = Datos.delEsp(b.esp, true).map(p => p.id);
+    }
+    Store.cambiar(s => { s.borrador = b; });
+    /* Quita ?pro=… de la dirección para que al repintar no se cree otro borrador */
+    history.replaceState(null, '', '#/solicitudes/nueva');
+  }
+  const b = Store.get().borrador;
+  const pros = b.esp ? Datos.delEsp(b.esp, true) : [];
+  const volver = b.origen || '/';
+
+  return {
+    titulo: 'Pedir presupuesto',
+    volver,
+    nav: 'buscar',
+    html: `
+      <p class="paso">Paso 1 de 3 · Describe el problema</p>
+      <div class="progreso" role="progressbar" aria-label="Paso 1 de 3" aria-valuemin="0" aria-valuemax="3" aria-valuenow="1"><div style="width: 33%"></div></div>
+      <form id="f-sol" novalidate>
+        <div class="mb-3">
+          <div class="fila-etiqueta"><label class="form-label" for="s-esp">Servicio <span class="obligatorio">*</span></label><span class="nota-obligatorio">* Campo obligatorio</span></div>
+          <select id="s-esp" class="form-select" required>
+            <option value="">Elige un servicio</option>
+            ${ESPECIALIDADES.map(e => `<option value="${e.id}" ${e.id === b.esp ? 'selected' : ''}>${e.nombre}</option>`).join('')}
+          </select>
+          <div class="invalid-feedback">Elige el servicio que necesitas.</div>
+        </div>
+        <div class="mb-3">
+          <label class="form-label" for="s-desc">¿Qué ocurre? <span class="obligatorio">*</span></label>
+          <textarea id="s-desc" class="form-control" rows="3" required
+            placeholder="Por ejemplo: fuga de agua bajo el fregadero de la cocina">${UI.esc(b.descripcion)}</textarea>
+          <div class="invalid-feedback">Cuéntanos brevemente qué ocurre.</div>
+        </div>
+        <div class="form-check form-switch mb-3">
+          <input class="form-check-input" type="checkbox" role="switch" id="s-urg" ${b.urgente ? 'checked' : ''}>
+          <label class="form-check-label" for="s-urg">Es urgente: priorizar profesionales con hueco hoy</label>
+        </div>
+        <div class="mb-3">
+          <span class="form-label d-block">Fotos (opcional)</span>
+          <label class="btn btn-outline-primary btn-sm" for="s-fotos"><i class="bi bi-plus-lg"></i> Añadir</label>
+          <input id="s-fotos" type="file" accept="image/*" multiple class="visually-hidden">
+          <span id="n-fotos" class="ms-2 pequeno">${b.fotos ? `${b.fotos} foto${b.fotos > 1 ? 's' : ''} adjunta${b.fotos > 1 ? 's' : ''}` : ''}</span>
+        </div>
+        <fieldset class="mb-3">
+          <legend class="form-label fs-6">Enviar a <span class="obligatorio">*</span></legend>
+          <div id="lista-pros">
+            ${pros.length ? pros.map(p => `
+              <label class="opcion-check">
+                <input type="checkbox" name="pro" value="${p.id}" ${b.pros.includes(p.id) ? 'checked' : ''}>
+                <span><strong>${p.nombre}</strong><br><span class="pequeno texto-gris">${p.nota ? UI.nota(p.nota) + ' ★ · ' : 'Recomendado por ' + UI.esc(p.recomendadoPor) + ' · '}${b.urgente && !Datos.libreHoy(p) ? 'sin hueco hoy' : 'Próx. hueco: ' + p.proxHueco}</span></span>
+              </label>`).join('') : '<p class="texto-gris pequeno">Elige primero el servicio.</p>'}
+          </div>
+          <div id="err-pros" class="text-danger pequeno d-none">Elige al menos un profesional.</div>
+          <a href="#/profesionales/anadir?desde=solicitud" class="d-inline-block mt-1">+ Añadir otro profesional o uno recomendado</a>
+        </fieldset>
+        <div class="d-grid"><button type="submit" class="btn btn-primary">Siguiente: elegir horario</button></div>
+      </form>`,
+    montar(raiz) {
+      const f = raiz.querySelector('#f-sol');
+      const guardarCampos = () => Store.cambiar(s => {
+        s.borrador.descripcion = raiz.querySelector('#s-desc').value;
+        s.borrador.urgente = raiz.querySelector('#s-urg').checked;
+        s.borrador.pros = [...raiz.querySelectorAll('input[name=pro]:checked')].map(i => i.value);
+      });
+      /* Guarda lo escrito al momento, por si sale a añadir un profesional (08) */
+      raiz.querySelector('#s-desc').addEventListener('input', guardarCampos);
+      raiz.querySelectorAll('input[name=pro]').forEach(i => i.addEventListener('change', guardarCampos));
+      raiz.querySelector('#s-esp').addEventListener('change', e => {
+        guardarCampos();
+        Store.cambiar(s => { s.borrador.esp = e.target.value; s.borrador.pros = []; s.borrador.franjas = []; });
+        App.pintar();
+      });
+      raiz.querySelector('#s-urg').addEventListener('change', () => { guardarCampos(); App.pintar(); });
+      raiz.querySelector('#s-fotos').addEventListener('change', e => {
+        const n = e.target.files.length;
+        Store.cambiar(s => { s.borrador.fotos = n; });
+        raiz.querySelector('#n-fotos').textContent = n ? `${n} foto${n > 1 ? 's' : ''} adjunta${n > 1 ? 's' : ''}` : '';
+      });
+      f.addEventListener('submit', e => {
+        e.preventDefault();
+        guardarCampos();
+        f.classList.add('was-validated');
+        const sinPros = !Store.get().borrador.pros.length;
+        raiz.querySelector('#err-pros').classList.toggle('d-none', !sinPros || !Store.get().borrador.esp);
+        if (!f.checkValidity() || sinPros) {
+          const primero = f.querySelector(':invalid') || raiz.querySelector('input[name=pro]');
+          if (primero) primero.focus();
+          return;
+        }
+        Store.cambiar(s => {
+          s.borrador.dia = s.borrador.urgente ? 'hoy' : (s.borrador.dia || 'mie');
+          s.borrador.franjas = s.borrador.franjas.filter(fr => s.borrador.pros.some(id => Datos.libres(Datos.profesional(id), fr.dia).includes(fr.hora)));
+        });
+        UI.ir(Store.get().sesion ? '/solicitudes/nueva/horario' : '/registro?desde=solicitud');
+      });
+    }
+  };
+};
+
+/* 10 · Paso 2 de 3 */
+Pantallas.solicitudHorario = () => {
+  const b = Store.get().borrador;
+  if (!b || !b.pros.length) return Pantallas.solicitudNueva({ params: new URLSearchParams() });
+  const pros = b.pros.map(Datos.profesional);
+  const libresDia = dia => [...new Set(pros.flatMap(p => Datos.libres(p, dia)))].sort();
+  const horas = libresDia(b.dia);
+  const elegida = h => b.franjas.some(f => f.dia === b.dia && f.hora === h);
+  const nElegidas = dia => b.franjas.filter(f => f.dia === dia).length;
+  const hayHoy = b.franjas.some(f => f.dia === 'hoy');
+  const urg = pros[0].urgencia;
+
+  return {
+    titulo: '¿Cuándo te viene bien?',
+    volver: '/solicitudes/nueva',
+    nav: 'buscar',
+    html: `
+      <p class="paso">Paso 2 de 3 · Disponibilidad</p>
+      <div class="progreso" role="progressbar" aria-label="Paso 2 de 3" aria-valuemin="0" aria-valuemax="3" aria-valuenow="2"><div style="width: 67%"></div></div>
+      <div class="dias mb-3" role="tablist" aria-label="Día">
+        ${DIAS.filter(d => !d.extra).map(d => `<button type="button" role="tab" class="dia ${d.id === b.dia ? 'activo' : ''}" data-dia="${d.id}"
+            aria-selected="${d.id === b.dia}">${d.corto}<strong>${d.num}</strong>
+            <span class="punto">${nElegidas(d.id) ? '● ' + nElegidas(d.id) : (libresDia(d.id).length ? '' : 'completo')}</span></button>`).join('')}
+      </div>
+      <fieldset>
+        <legend class="fs-6 fw-semibold">${pros.length === 1 ? `Horas libres de ${pros[0].nombre}.` : 'Horas en las que al menos uno está libre.'} Elige una o varias.</legend>
+        ${horas.length ? horas.map(h => `
+          <label class="opcion-check">
+            <input type="checkbox" class="franja" value="${h}" ${elegida(h) ? 'checked' : ''}>
+            <span class="flex-grow-1">${h}</span>${elegida(h) ? '<span class="estado">Elegida</span>' : ''}
+          </label>`).join('') : '<p class="texto-gris">No tiene horas libres este día. Prueba otro día.</p>'}
+        <p class="pequeno texto-gris">Solo se muestran las horas en las que el profesional está libre.</p>
+      </fieldset>
+      ${hayHoy && urg ? `<div class="caja aviso"><i class="bi bi-exclamation-triangle"></i> Has elegido hoy: se aplica la tarifa de urgencia del profesional (+${urg} €).</div>` : ''}
+      <div id="err-franja" class="text-danger pequeno d-none" role="alert">Elige al menos una franja horaria.</div>
+
+      <h2 class="mt-4">¿Quién recibirá al profesional?</h2>
+      <label class="visually-hidden" for="recibe">Quién recibirá al profesional</label>
+      <select id="recibe" class="form-select">
+        ${CONTACTOS.map(c => `<option value="${c.id}" ${b.recibe === c.id ? 'selected' : ''}>${c.texto}</option>`).join('')}
+        <option value="otro" ${b.recibe === 'otro' ? 'selected' : ''}>Otra persona…</option>
+      </select>
+      <div id="zona-otro" class="${b.recibe === 'otro' ? '' : 'd-none'} mt-2">
+        <label class="form-label" for="otro">Nombre y teléfono</label>
+        <input id="otro" class="form-control" value="${UI.esc(b.otroContacto)}" placeholder="Por ejemplo: Lola (vecina) · 600 999 888">
+      </div>
+      <p class="pequeno texto-gris mt-2"><i class="bi bi-lock"></i> Tu dirección solo se comparte al confirmar la cita.</p>
+      <div class="d-grid mt-3"><button type="button" id="siguiente" class="btn btn-primary">Siguiente: revisar y enviar</button></div>`,
+    montar(raiz) {
+      raiz.querySelectorAll('.dia').forEach(btn => btn.addEventListener('click', () => {
+        Store.cambiar(s => { s.borrador.dia = btn.dataset.dia; });
+        App.pintar({ mantenerScroll: true });
+      }));
+      raiz.querySelectorAll('.franja').forEach(chk => chk.addEventListener('change', () => {
+        Store.cambiar(s => {
+          const bb = s.borrador;
+          bb.franjas = bb.franjas.filter(f => !(f.dia === bb.dia && f.hora === chk.value));
+          if (chk.checked) bb.franjas.push({ dia: bb.dia, hora: chk.value });
+          const orden = DIAS.map(d => d.id);
+          bb.franjas.sort((x, y) => orden.indexOf(x.dia) - orden.indexOf(y.dia) || x.hora.localeCompare(y.hora));
+        });
+        App.pintar({ mantenerScroll: true });
+      }));
+      const recibe = raiz.querySelector('#recibe');
+      recibe.addEventListener('change', () => {
+        Store.cambiar(s => { s.borrador.recibe = recibe.value; });
+        raiz.querySelector('#zona-otro').classList.toggle('d-none', recibe.value !== 'otro');
+      });
+      raiz.querySelector('#otro').addEventListener('input', e => Store.cambiar(s => { s.borrador.otroContacto = e.target.value; }));
+      raiz.querySelector('#siguiente').addEventListener('click', () => {
+        const bb = Store.get().borrador;
+        if (!bb.franjas.length) {
+          raiz.querySelector('#err-franja').classList.remove('d-none');
+          raiz.querySelector('#err-franja').scrollIntoView({ block: 'center' });
+          return;
+        }
+        if (bb.recibe === 'otro' && !bb.otroContacto.trim()) {
+          raiz.querySelector('#otro').classList.add('is-invalid');
+          raiz.querySelector('#otro').focus();
+          return;
+        }
+        UI.ir('/solicitudes/nueva/revisar');
+      });
+    }
+  };
+};
+
+/* 11 · Paso 3 de 3 */
+Pantallas.solicitudRevisar = () => {
+  const b = Store.get().borrador;
+  if (!b || !b.franjas.length) return Pantallas.solicitudHorario();
+  const esp = Datos.especialidad(b.esp);
+  const pros = b.pros.map(Datos.profesional);
+  const coste = costeOrientativo(b);
+  const fila = (etq, valor, editar) => `
+    <div class="fila-resumen">
+      <div><div class="etq">${etq}</div><div>${valor}</div></div>
+      <a href="#${editar}" class="align-self-center">Editar<span class="visually-hidden"> ${etq.toLowerCase()}</span></a>
+    </div>`;
+
+  return {
+    titulo: 'Revisar y enviar',
+    volver: '/solicitudes/nueva/horario',
+    nav: 'buscar',
+    html: `
+      <p class="paso">Paso 3 de 3 · Revisa y confirma</p>
+      <div class="progreso" role="progressbar" aria-label="Paso 3 de 3" aria-valuemin="0" aria-valuemax="3" aria-valuenow="3"><div style="width: 100%"></div></div>
+      ${fila(`Servicio${coste.urg ? ` · hoy con urgencia (+${pros[0].urgencia} €)` : ''}`, `${esp.nombre} · ${UI.esc(b.descripcion)}`, '/solicitudes/nueva')}
+      ${fila('Fotos', b.fotos ? `${b.fotos} foto${b.fotos > 1 ? 's' : ''} adjunta${b.fotos > 1 ? 's' : ''}` : 'Sin fotos', '/solicitudes/nueva')}
+      ${fila('Enviar a', pros.map(p => p.nombre).join(', '), '/solicitudes/nueva')}
+      ${fila('Franjas elegidas', b.franjas.map(textoFranja).join(' · '), '/solicitudes/nueva/horario')}
+      ${fila('Recibe al profesional', textoRecibe(b), '/solicitudes/nueva/horario')}
+      ${fila('Avisos', 'WhatsApp y email', '/perfil/datos')}
+      <div class="caja info">
+        ${pros.length === 1
+          ? `<strong>Coste orientativo:</strong> ${coste.texto}. El precio final llegará en el presupuesto.`
+          : 'Cada profesional te enviará su presupuesto desglosado para que puedas compararlos.'}
+        <br>Sin comisión para ti.
+      </div>
+      <div class="d-grid"><button type="button" id="enviar" class="btn btn-primary">Confirmar y enviar solicitud</button></div>
+      <p class="pequeno texto-gris mt-2 text-center">Cancelación gratis hasta 24 h antes o si el técnico se retrasa.</p>`,
+    montar(raiz) {
+      raiz.querySelector('#enviar').addEventListener('click', () => {
+        const id = 'sol-' + Date.now().toString(36);
+        Store.cambiar(s => {
+          const bb = s.borrador;
+          s.solicitudes.unshift({
+            id,
+            titulo: tituloCorto(bb.descripcion),
+            esp: bb.esp,
+            descripcion: bb.descripcion.trim(),
+            pros: bb.pros,
+            franjas: bb.franjas,
+            recibe: textoRecibe(bb),
+            urgente: bb.franjas.some(f => f.dia === 'hoy'),
+            coste: costeOrientativo(bb).total,
+            estado: 'enviada',
+            enviadaEl: 'hoy ' + new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }),
+            respuestaEn: Date.now() + SEGUNDOS_RESPUESTA * 1000 * (bb.pros.length > 1 ? 2 : 1)
+          });
+          s.borrador = null;
+        });
+        UI.ir(`/solicitudes/nueva/enviada?id=${id}`);
+      });
+    }
+  };
+};
+
+/* 11b · Solicitud enviada */
+Pantallas.solicitudEnviada = ({ params }) => {
+  const sol = Store.solicitud(params.get('id'));
+  if (!sol) return Pantallas.inicio();
+  const pros = sol.pros.map(Datos.profesional);
+  const quien = pros.length === 1 ? pros[0].nombre : 'Los profesionales';
+  return {
+    titulo: 'Nueva solicitud',
+    nav: 'buscar',
+    html: `
+      <div class="exito">
+        <div class="circulo"><i class="bi bi-check-lg" aria-hidden="true"></i></div>
+        <h2 class="h4 fw-bold">¡Solicitud enviada!</h2>
+        <p>${quien} ya la ha${pros.length === 1 ? '' : 'n'} recibido. Te avisaremos en cuanto ${pros.length === 1 ? 'confirme' : 'respondan'} una de tus franjas.</p>
+      </div>
+      <div class="tarjeta">
+        <div class="d-flex justify-content-between"><strong>Resumen de tu solicitud</strong>${UI.estadoSolicitud('enviada')}</div>
+        <div class="mt-2">${Datos.especialidad(sol.esp).nombre} · ${UI.esc(sol.descripcion)}</div>
+        <div>${sol.franjas.map(textoFranja).join(' · ')}</div>
+        <div class="pequeno texto-gris">Recibe: ${sol.recibe} · Avisos por WhatsApp y email</div>
+      </div>
+      <h2>¿Qué pasa ahora?</h2>
+      <ol class="pasos-siguientes">
+        <li>${quien} confirma una de tus franjas o te propone otra hora.</li>
+        <li>Te llega el aviso por WhatsApp y email.</li>
+        <li>${pros.length === 1 ? 'Aceptas la cita desde Solicitudes.' : 'Comparas los presupuestos y eliges uno.'}</li>
+      </ol>
+      <p class="pequeno texto-gris">Cancelación gratis hasta 24 h antes o si el técnico se retrasa.</p>
+      <div class="d-grid gap-2">
+        <a class="btn btn-primary" href="#/solicitudes/${sol.id}${pros.length === 1 ? '/cita' : ''}">Ver mi solicitud</a>
+        <a class="btn btn-outline-primary" href="#/">Volver a Inicio</a>
+      </div>`
+  };
+};
+
+/* 12 · Cita propuesta (y 12b · confirmar rechazo) */
+Pantallas.citaPropuesta = ({ m }) => {
+  const sol = Store.solicitud(m[1]);
+  if (!sol) return UI.pendiente('12', 'Solicitud no encontrada', '/solicitudes');
+  const pro = Datos.profesional(sol.pros[0]);
+  const esp = Datos.especialidad(sol.esp);
+  const cabeceraSol = `
+    <div class="tarjeta">
+      <div class="pequeno texto-gris">${esp.nombre} · ${pro.nombre}</div>
+      <div class="tarjeta-titulo">${UI.esc(sol.descripcion || sol.titulo)}</div>
+    </div>`;
+
+  if (sol.estado === 'enviada') {
+    return {
+      titulo: 'Tu solicitud', volver: '/', nav: 'solicitudes',
+      html: `${cabeceraSol}
+        <div class="text-center my-4">
+          <div class="spinner-border text-primary" role="status" aria-hidden="true"></div>
+          <p class="mt-3" aria-live="polite">Esperando a que ${pro.nombre} confirme una de tus franjas…</p>
+          <p class="pequeno texto-gris">Te avisaremos por WhatsApp y email. Puedes salir de esta pantalla.</p>
+        </div>
+        <div class="d-grid"><a class="btn btn-outline-primary" href="#/">Volver a Inicio</a></div>`
+    };
+  }
+
+  if (sol.estado !== 'propuesta') {
+    return {
+      titulo: 'Tu solicitud', volver: '/', nav: 'solicitudes',
+      html: `${cabeceraSol}
+        <p>${UI.estadoSolicitud(sol.estado)}</p>
+        ${sol.cita ? `<p><strong>Cita:</strong> ${sol.cita}</p>` : ''}
+        <div class="d-grid"><a class="btn btn-outline-primary" href="#/">Volver a Inicio</a></div>`
+    };
+  }
+
+  const f = sol.propuesta;
+  const dia = Datos.dia(f.dia);
+  const textoCita = `${dia.id === 'hoy' ? 'Hoy' : dia.largo} · ${f.hora}`;
+
+  return {
+    titulo: 'Cita propuesta',
+    volver: '/',
+    nav: 'solicitudes',
+    html: `
+      ${cabeceraSol}
+      <p class="mb-1">El profesional propone:</p>
+      <p class="h4 fw-bold mb-1">${textoCita}</p>
+      <p class="texto-ok"><i class="bi bi-check-circle"></i> Es una de las franjas que elegiste</p>
+      <div class="fila-resumen"><div><div class="etq">Recibe</div>${sol.recibe}</div></div>
+      <div class="fila-resumen"><div><div class="etq">Coste orientativo</div>${sol.garantia ? 'Sin coste: reparación en garantía' : `${UI.euros(sol.coste)} (IVA incl.) · 1 h de trabajo${sol.urgente ? ' con urgencia' : ''}`}</div></div>
+      <div class="d-grid gap-2 mt-3">
+        <button type="button" id="confirmar" class="btn btn-primary">Confirmar cita</button>
+        <div class="d-flex gap-2">
+          <button type="button" id="otra" class="btn btn-outline-primary flex-fill">Proponer otra hora</button>
+          <button type="button" id="rechazar" class="btn btn-outline-danger flex-fill">Rechazar…</button>
+        </div>
+      </div>
+      <p class="pequeno texto-gris mt-2 text-center">Te avisaremos por WhatsApp y email al confirmar.</p>`,
+    montar(raiz) {
+      raiz.querySelector('#confirmar').addEventListener('click', () => {
+        Store.cambiar(s => {
+          const x = s.solicitudes.find(y => y.id === sol.id);
+          x.estado = 'cita';
+          x.cita = textoCita;
+          x.detalle = textoCita;
+        });
+        UI.aviso(`Cita confirmada: ${textoCita}. Te avisaremos por WhatsApp y email.`);
+        UI.ir('/');
+      });
+      raiz.querySelector('#otra').addEventListener('click', async () => {
+        const otras = sol.franjas.filter(x => !(x.dia === f.dia && x.hora === f.hora));
+        const opciones = otras.length ? otras : [{ dia: 'mie', hora: '17:00–19:00' }];
+        const elegida = await UI.confirmar({
+          titulo: 'Proponer otra hora',
+          texto: `<p>Elige la franja que prefieres. ${pro.nombre} tendrá que confirmarla.</p>
+            ${opciones.map((o, i) => `<label class="opcion-check"><input type="radio" name="otra" value="${i}" ${i === 0 ? 'checked' : ''}><span>${textoFranja(o)}</span></label>`).join('')}`,
+          si: 'Enviar propuesta',
+          alAbrir: { valor: el => opciones[+el.querySelector('input[name=otra]:checked').value] }
+        });
+        if (!elegida) return;
+        Store.cambiar(s => {
+          const x = s.solicitudes.find(y => y.id === sol.id);
+          x.estado = 'enviada';
+          x.franjas = [elegida, ...opciones.filter(o => o !== elegida)];
+          x.propuesta = null;
+          x.respuestaEn = Date.now() + SEGUNDOS_RESPUESTA * 1000;
+        });
+        UI.aviso(`Propuesta enviada: ${textoFranja(elegida)}. Te avisaremos cuando responda.`);
+        App.pintar();
+      });
+      raiz.querySelector('#rechazar').addEventListener('click', async () => {
+        const ok = await UI.confirmar({
+          titulo: '¿Rechazar la cita propuesta?',
+          texto: `<p class="fw-semibold mb-1">${pro.nombre} · ${textoCita}</p>
+            <p class="mb-0">La solicitud seguirá activa y el profesional podrá proponerte otra hora.</p>`,
+          si: 'Sí, rechazar', no: 'No, volver', peligro: true
+        });
+        if (!ok) return;
+        Store.cambiar(s => {
+          const x = s.solicitudes.find(y => y.id === sol.id);
+          x.estado = 'enviada';
+          x.propuesta = null;
+          x.franjas = x.franjas.filter(y => !(y.dia === f.dia && y.hora === f.hora));
+          x.respuestaEn = x.franjas.length ? Date.now() + SEGUNDOS_RESPUESTA * 3000 : null;
+        });
+        UI.aviso('Cita rechazada. La solicitud sigue activa.');
+        UI.ir('/');
+      });
+    }
+  };
+};
