@@ -196,9 +196,9 @@ Pantallas.profesional = ({ params, m }) => {
       </section>
 
       <section class="seccion">
-        <h3>Opiniones verificadas (${p.opiniones}) · media ${UI.nota(p.nota)} ★</h3>
-        <div id="lista-opiniones">${opiniones.slice(0, 3).map(tarjetaOpinion).join('')}</div>
-        ${opiniones.length > 3 ? `<button type="button" id="ver-opiniones" class="btn btn-outline-primary btn-sm w-100">Ver más opiniones (${opiniones.length - 3} más)</button>` : ''}
+        <h3>Opiniones verificadas</h3>
+        <div id="lista-opiniones">${tarjetaOpinion(opiniones[0])}</div>
+        ${opiniones.length > 1 ? `<button type="button" id="ver-opiniones" class="btn btn-link p-0" aria-expanded="false" aria-controls="lista-opiniones">Ver las ${p.opiniones} ›</button>` : ''}
       </section>
 
       <section class="seccion">
@@ -223,16 +223,16 @@ Pantallas.profesional = ({ params, m }) => {
         e.preventDefault();
         UI.aviso(b.dataset.aviso);
       }));
-      /* Opiniones: 3 al principio y de 10 en 10 con «Ver más» */
+      /* «Ver las N ›» (como en el boceto): despliega todas las opiniones debajo */
       const btnMas = raiz.querySelector('#ver-opiniones');
       if (btnMas) {
-        let visibles = 3;
+        let abiertas = false;
         btnMas.addEventListener('click', () => {
-          visibles = visibles >= opiniones.length ? 3 : visibles + 10;
-          raiz.querySelector('#lista-opiniones').innerHTML = opiniones.slice(0, visibles).map(tarjetaOpinion).join('');
-          const quedan = opiniones.length - visibles;
-          btnMas.textContent = quedan > 0 ? `Ver más opiniones (${quedan} más)` : 'Ver menos';
-          if (visibles === 3) btnMas.scrollIntoView({ block: 'center' });
+          abiertas = !abiertas;
+          raiz.querySelector('#lista-opiniones').innerHTML = (abiertas ? opiniones : opiniones.slice(0, 1)).map(tarjetaOpinion).join('');
+          btnMas.textContent = abiertas ? 'Ver menos' : `Ver las ${p.opiniones} ›`;
+          btnMas.setAttribute('aria-expanded', abiertas);
+          if (!abiertas) btnMas.scrollIntoView({ block: 'center' });
         });
       }
     }
