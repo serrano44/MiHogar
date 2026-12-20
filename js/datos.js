@@ -339,6 +339,18 @@ const ESTADO_INICIAL = {
   ]
 };
 
+/* Opiniones de ejemplo (05): se generan siempre iguales para cada profesional,
+   tantas como indica su ficha y con una media igual a su valoración */
+const AUTORES = ['Carmen', 'José', 'Laura', 'Miguel', 'Pilar', 'Andrés', 'Lucía', 'Javier', 'Rosa', 'Antonio', 'Elena', 'Pedro', 'Isabel', 'Manuel', 'Sara', 'Vicente'];
+const TEXTOS_OPINION = {
+  5: ['Muy puntual y dejó todo limpio al terminar.', 'El precio final fue el del presupuesto, sin sorpresas.',
+    'Explica las cosas con claridad y da buenos consejos.', 'Resolvió la avería a la primera. Repetiría.',
+    'Muy amable y profesional. Totalmente recomendable.', 'Vino el mismo día que lo pedí.'],
+  4: ['Buen trabajo, aunque tardó un poco en confirmar la cita.', 'Todo bien, solo que el presupuesto llegó algo tarde.',
+    'Trabajo correcto y precio razonable.', 'Cumplió lo acordado. Le faltó avisar de que llegaba.'],
+  3: ['Hizo bien el trabajo, pero llegó media hora tarde.', 'Correcto, aunque esperaba que fuera más rápido.']
+};
+
 /* Segundos que tarda el profesional simulado en responder */
 const SEGUNDOS_RESPUESTA = 4;
 
@@ -363,6 +375,39 @@ const Datos = {
   },
   libres(pro, dia) { return (pro.libres && pro.libres[dia]) || []; },
   libreHoy(pro) { return Datos.libres(pro, 'hoy').length > 0; },
+  /* Todas las opiniones de un profesional (tantas como pro.opiniones), de la más reciente a la más antigua */
+  opiniones(pro) {
+    const n = pro.opiniones || 0;
+    if (!n || !pro.nota) return [];
+    /* Reparto de estrellas con la misma media que la valoración */
+    const total = Math.round(pro.nota * n);
+    const base = Math.floor(total / n);
+    const altas = total - base * n;
+    const notas = Array.from({ length: n }, (_, i) => (i < altas ? base + 1 : base));
+    const i4 = notas.indexOf(4), j4 = notas.lastIndexOf(4);
+    if (i4 !== -1 && j4 > i4) { notas[i4] = 5; notas[j4] = 3; } /* algo de variedad sin cambiar la media */
+    /* Semilla fija por profesional: siempre salen las mismas */
+    let semilla = [...pro.id].reduce((acc, c) => acc + c.charCodeAt(0), 0);
+    const azar = () => (semilla = (semilla * 9301 + 49297) % 233280) / 233280;
+    for (let i = notas.length - 1; i > 0; i--) {
+      const j = Math.floor(azar() * (i + 1));
+      [notas[i], notas[j]] = [notas[j], notas[i]];
+    }
+    /* La opinión destacada de la ficha va primera y con 5 estrellas */
+    const k = notas.indexOf(5);
+    if (pro.opinion && k > 0) [notas[0], notas[k]] = [notas[k], notas[0]];
+    return notas.map((nota, i) => {
+      if (i === 0 && pro.opinion) return { ...pro.opinion, nota, fecha: 'dic 2026' };
+      let m = 11 - Math.floor(i / 3), anio = 2026;
+      while (m < 0) { m += 12; anio--; }
+      const textos = TEXTOS_OPINION[Math.min(5, Math.max(3, nota))];
+      return {
+        autor: AUTORES[Math.floor(azar() * AUTORES.length)],
+        texto: textos[Math.floor(azar() * textos.length)],
+        nota, fecha: `${MESES[m]} ${anio}`
+      };
+    });
+  },
   /* Interpreta lo que se escribe en el buscador de Inicio */
   buscarEsp(texto) {
     const t = Datos.normalizar(texto);

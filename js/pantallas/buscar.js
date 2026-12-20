@@ -148,7 +148,16 @@ Pantallas.profesional = ({ params, m }) => {
   const hoy = params.has('hoy');
   if (!p.nota) return perfilRecomendado(p, hoy);
   const fav = Store.get().favoritos.includes(p.id);
-  const opinion = p.opinion || { autor: 'Carmen', texto: 'Buen trabajo y precio según lo acordado.' };
+  const opiniones = Datos.opiniones(p);
+  const tarjetaOpinion = o => `
+    <div class="tarjeta mb-2">
+      <div class="d-flex justify-content-between">
+        <span class="text-warning" aria-label="${o.nota} de 5 estrellas">${'★'.repeat(o.nota)}${'☆'.repeat(5 - o.nota)}</span>
+        <span class="pequeno texto-gris">${o.fecha}</span>
+      </div>
+      <div class="pequeno fw-semibold">${o.autor} · Cliente verificado</div>
+      <div>${o.texto}</div>
+    </div>`;
 
   return {
     titulo: p.nombre,
@@ -187,13 +196,9 @@ Pantallas.profesional = ({ params, m }) => {
       </section>
 
       <section class="seccion">
-        <h3>Opiniones verificadas</h3>
-        <div class="tarjeta mb-2">
-          <div class="text-warning" aria-label="5 de 5 estrellas">★★★★★</div>
-          <div class="pequeno fw-semibold">${opinion.autor} · Cliente verificado</div>
-          <div>${opinion.texto}</div>
-        </div>
-        <a href="#" data-aviso="Mostrando las ${p.opiniones} opiniones verificadas.">Ver las ${p.opiniones} ›</a>
+        <h3>Opiniones verificadas (${p.opiniones}) · media ${UI.nota(p.nota)} ★</h3>
+        <div id="lista-opiniones">${opiniones.slice(0, 3).map(tarjetaOpinion).join('')}</div>
+        ${opiniones.length > 3 ? `<button type="button" id="ver-opiniones" class="btn btn-outline-primary btn-sm w-100">Ver más opiniones (${opiniones.length - 3} más)</button>` : ''}
       </section>
 
       <section class="seccion">
@@ -218,6 +223,18 @@ Pantallas.profesional = ({ params, m }) => {
         e.preventDefault();
         UI.aviso(b.dataset.aviso);
       }));
+      /* Opiniones: 3 al principio y de 10 en 10 con «Ver más» */
+      const btnMas = raiz.querySelector('#ver-opiniones');
+      if (btnMas) {
+        let visibles = 3;
+        btnMas.addEventListener('click', () => {
+          visibles = visibles >= opiniones.length ? 3 : visibles + 10;
+          raiz.querySelector('#lista-opiniones').innerHTML = opiniones.slice(0, visibles).map(tarjetaOpinion).join('');
+          const quedan = opiniones.length - visibles;
+          btnMas.textContent = quedan > 0 ? `Ver más opiniones (${quedan} más)` : 'Ver menos';
+          if (visibles === 3) btnMas.scrollIntoView({ block: 'center' });
+        });
+      }
     }
   };
 };
