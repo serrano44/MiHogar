@@ -247,7 +247,7 @@ Pantallas.presupuesto = ({ m, params }) => {
   const filasDesglose = [
     ['Mano de obra', pre.manoObra], ['Materiales', pre.materiales], ['Desplazamiento', pre.desplazamiento],
     ...(pre.urgencia ? [['Urgencia (mismo día)', pre.urgencia]] : [])
-  ];
+  ].filter(([, v]) => v > 0); /* Nunca se muestra una línea de 0 € */
 
   const aviso = consulta ? '' : {
     aceptado: '<div class="caja ok fw-semibold" id="aceptado-ok"><i class="bi bi-check-circle-fill texto-ok"></i> Aceptado · guardado por escrito</div>',
@@ -271,7 +271,7 @@ Pantallas.presupuesto = ({ m, params }) => {
     html: `
       <p class="texto-gris pequeno mb-1">${UI.esc(sol.titulo)} · Recibido el ${pre.recibido}</p>
       <div class="caja gris mt-0">${UI.textoLargo(sol.descripcion || sol.titulo)}</div>
-      ${pre.orientativo ? '<p class="pequeno texto-gris">Coste orientativo aceptado al confirmar la cita urgente. El precio final se confirma en la visita.</p>' : ''}
+      ${pre.orientativo ? '<p class="pequeno texto-gris">Coste orientativo aceptado al confirmar la cita urgente. El precio final se confirma en la visita; los materiales, si hacen falta, se presupuestan aparte.</p>' : ''}
       ${pre.propuesta ? `<p class="mb-2"><i class="bi bi-calendar-event"></i> Fecha propuesta: <strong>${Datos.textoCita(pre.propuesta)}</strong></p>` : ''}
       <section>
         <h3 class="h6 fw-bold mt-3">Desglose${pre.conIva ? ' <span class="pequeno fw-normal texto-gris">(importes con IVA incluido)</span>' : ''}</h3>

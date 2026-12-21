@@ -172,7 +172,7 @@ Pantallas.anadirProfesional = ({ params }) => {
             id = 'rec-' + Datos.normalizar(nombre).replace(/[^a-z0-9]+/g, '-') + '-' + Date.now().toString(36).slice(-3);
             st.misProfesionales.push({
               id, nombre, esp, recomendadoPor: quien || 'ti', contacto: `${nombre} · ${UI.contacto(raiz, 'a-contacto')}`,
-              nota: null, opiniones: 0, precioHora: 20, desplazamiento: 0, urgencia: 0, puntualidad: null,
+              nota: null, opiniones: 0, precioHora: 20, desplazamiento: 15, urgencia: 0, puntualidad: null,
               responde: '—', proxHueco: 'A convenir',
               libres: { mie: ['09:00–11:00', '17:00–19:00'], jue: ['09:00–11:00'], vie: ['17:00–19:00'] }
             });

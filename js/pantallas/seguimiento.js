@@ -53,13 +53,13 @@ Pantallas.estadoSolicitud = ({ m }) => {
   } else if (sol.estado === 'recibido') {
     acciones = `<div class="d-grid"><a class="btn btn-primary" href="#/solicitudes/${sol.id}/presupuestos">${sol.presupuestos.length > 1 ? 'Ver y comparar presupuestos' : 'Ver el presupuesto'}</a></div>`;
   } else if (sol.estado === 'enviada' && sol.flujo === 'presupuesto') {
-    acciones = `<div class="caja info"><span class="spinner-border spinner-border-sm text-primary me-2" aria-hidden="true"></span>Esperando el presupuesto de ${pro.nombre}. Te avisaremos por WhatsApp y email.</div>`;
+    acciones = `<div class="caja info"><span class="spinner-border spinner-border-sm text-primary me-2" aria-hidden="true"></span>Esperando el presupuesto de ${pro.nombre}. ${teAvisaremos(avisosSol(sol))}</div>`;
   } else if (sol.estado === 'enviada' || sol.estado === 'propuesta') {
     acciones = sol.pros.length === 1
       ? `<div class="d-grid"><a class="btn btn-primary" href="#/solicitudes/${sol.id}/cita">${sol.estado === 'propuesta' ? 'Ver cita propuesta' : 'Ver respuesta del profesional'}</a></div>`
-      : `<div class="caja info"><span class="spinner-border spinner-border-sm text-primary me-2" aria-hidden="true"></span>Esperando los presupuestos de ${sol.pros.length} profesionales. Te avisaremos por WhatsApp y email.</div>`;
+      : `<div class="caja info"><span class="spinner-border spinner-border-sm text-primary me-2" aria-hidden="true"></span>Esperando los presupuestos de ${sol.pros.length} profesionales. ${teAvisaremos(avisosSol(sol))}</div>`;
   } else if (sol.estado === 'pendiente') {
-    acciones = `<div class="caja info">Esperando a ${sol.pros.length} profesionales. Te avisaremos cuando llegue cada presupuesto.</div>`;
+    acciones = `<div class="caja info">Esperando a ${sol.pros.length} profesionales. ${canalesAviso(avisosSol(sol)) ? `Te avisaremos por ${canalesAviso(avisosSol(sol))} cuando llegue cada presupuesto.` : teAvisaremos(avisosSol(sol))}</div>`;
   } else if (sol.estado === 'finalizado') {
     acciones = sol.valoracion
       ? `<div class="caja ok">Valorado con ${sol.valoracion.general} ★. <a href="#/solicitudes/${sol.id}/valorar">Ver valoración</a></div>`
@@ -87,6 +87,9 @@ Pantallas.estadoSolicitud = ({ m }) => {
         <div class="pequeno">${UI.textoLargo(sol.descripcion || sol.titulo)}</div>
         ${sol.cita && ['cita', 'curso'].includes(sol.estado) ? `<div class="mt-1"><i class="bi bi-calendar-event"></i> ${sol.cita}</div>` : ''}
         ${sol.garantia ? '<div class="pequeno texto-ok mt-1"><i class="bi bi-shield-check"></i> Reparación en garantía · sin coste</div>' : ''}
+        ${sol.estado !== 'cancelado' && sol.estado !== 'finalizado' ? `<div class="pequeno texto-gris mt-1" id="avisos-sol">${canalesAviso(avisosSol(sol))
+          ? `<i class="bi bi-bell-fill" aria-hidden="true"></i> Avisos por ${canalesAviso(avisosSol(sol))}`
+          : '<i class="bi bi-bell-slash" aria-hidden="true"></i> Sin avisos para esta solicitud'}</div>` : ''}
       </div>
       ${sol.retraso && sol.estado === 'cita' ? `<div class="caja aviso" role="status"><i class="bi bi-exclamation-triangle-fill texto-aviso"></i> ${sol.retraso}</div>` : ''}
       ${lineaTiempo}
@@ -113,10 +116,13 @@ Pantallas.estadoSolicitud = ({ m }) => {
         UI.aviso(`Presupuesto aceptado el ${sol.aceptado.fecha} · ${UI.euros(sol.aceptado.total)} (IVA incl.)`);
       });
       on('#cambiar', async () => {
-        const opciones = DIAS.filter(d => !d.extra && d.id !== 'hoy')
+        /* Huecos de los días alrededor de la cita actual (o de esta semana) */
+        const iCita = DIAS.findIndex(d => d.id !== 'hoy' && (sol.cita || '').startsWith(d.largo + ' ·'));
+        const desde = Math.max(1, (iCita > 0 ? iCita : 1) - 2);
+        const opciones = DIAS.slice(desde, desde + 8)
           .flatMap(d => Datos.libres(pro, d.id).map(h => ({ dia: d, hora: h })))
           .filter(o => `${o.dia.largo} · ${o.hora}` !== sol.cita);
-        if (!opciones.length) { UI.aviso(`${pro.nombre} no tiene otros huecos esta semana.`); return; }
+        if (!opciones.length) { UI.aviso(`${pro.nombre} no tiene otros huecos esos días.`); return; }
         const elegida = await UI.confirmar({
           titulo: 'Cambiar cita',
           texto: `<p>Horas libres de ${pro.nombre}. Elige la que te venga bien:</p>

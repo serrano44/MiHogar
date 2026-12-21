@@ -464,8 +464,8 @@ Pantallas.equipos = () => {
         <article class="tarjeta">
           <h2 class="h6 fw-bold mb-0">${UI.esc(e.nombre)}</h2>
           <div class="pequeno texto-gris">${UI.esc([e.marca, e.detalle].filter(Boolean).join(' · '))}</div>
-          <div class="mt-1">${e.revision ? UI.esc(e.revision) : '<span class="texto-gris">Sin revisión periódica</span>'}</div>
-          ${e.revision ? `<div class="d-flex align-items-center justify-content-between mt-1">
+          <div class="mt-1">${e.proxima ? Datos.textoRevision(e) : '<span class="texto-gris">Sin revisión periódica</span>'}</div>
+          ${e.proxima ? `<div class="d-flex align-items-center justify-content-between mt-1">
             <span class="pequeno ${e.aviso ? 'texto-ok' : 'texto-gris'}"><i class="bi ${e.aviso ? 'bi-bell-fill' : 'bi-bell-slash'}"></i> Aviso por email ${e.aviso ? 'activado' : 'desactivado'}</span>
             <button type="button" class="btn btn-outline-primary btn-sm aviso" data-id="${e.id}">${e.aviso ? 'Desactivar' : 'Activar'}<span class="visually-hidden"> aviso de ${e.nombre}</span></button>
           </div>` : ''}
@@ -581,7 +581,7 @@ Pantallas.nuevoEquipo = () => {
           s.equipos.push({
             id, nombre: tipo, marca, ubicacion: '', esp: sel.selectedOptions[0].dataset.esp,
             detalle: gar ? `garantía hasta ${Datos.mesAnio(gar)}` : `instalado ${inst.slice(0, 4)}`,
-            revision: p ? `Próxima revisión: ${Datos.mesAnio(p)}` : null,
+            proxima: p || null,
             aviso: !!p && raiz.querySelector('#e-recordar').checked
           });
           if (doc.files.length) {

@@ -179,8 +179,9 @@ Pantallas.profesional = ({ params, m }) => {
       <section class="seccion">
         <h3>Tarifas orientativas (IVA incluido)</h3>
         <table class="tarifas"><tbody>
+          ${p.oficial ? '<tr><td>Reparaciones en garantía</td><td>Sin coste</td></tr>' : `
           <tr><td>Hora de trabajo</td><td>${p.precioHora} €</td></tr>
-          <tr><td>Desplazamiento</td><td>${p.desplazamiento} €</td></tr>
+          <tr><td>Desplazamiento</td><td>${p.desplazamiento} €</td></tr>`}
           ${p.urgencia ? `<tr><td>Urgencia (mismo día)</td><td>+${p.urgencia} €</td></tr>` : ''}
         </tbody></table>
       </section>

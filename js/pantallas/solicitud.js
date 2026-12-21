@@ -25,7 +25,7 @@ function tituloCorto(texto) {
 }
 
 function textoFranja(f) {
-  return `${Datos.dia(f.dia).corto === 'Hoy' ? 'Hoy' : Datos.dia(f.dia).corto + ' ' + Datos.dia(f.dia).num} ${f.hora}`;
+  return `${Datos.dia(f.dia).etq} ${f.hora}`;
 }
 
 function textoRecibe(b) {
@@ -38,8 +38,22 @@ function avisosDe(b) {
   return b.avisos || { whatsapp: u.avisoWhatsapp, email: u.avisoEmail };
 }
 
+/* Canales de aviso de una solicitud ya enviada (las de ejemplo usan los del perfil) */
+function avisosSol(sol) {
+  const u = Store.get().usuario;
+  return (sol && sol.avisos) || { whatsapp: u.avisoWhatsapp, email: u.avisoEmail };
+}
+function canalesAviso(av) {
+  return [av.whatsapp && 'WhatsApp', av.email && 'email'].filter(Boolean).join(' y ');
+}
+/* «Te avisaremos por WhatsApp.» o, sin avisos, dónde mirar */
+function teAvisaremos(av) {
+  const c = canalesAviso(av);
+  return c ? `Te avisaremos por ${c}.` : 'Has quitado los avisos: entra en Solicitudes para ver si hay respuesta.';
+}
+
 function textoAvisos(av) {
-  if (!av) return 'Avisos por WhatsApp y email';
+  if (!av) av = avisosSol(null);
   const canales = [av.whatsapp && 'WhatsApp', av.email && 'email'].filter(Boolean);
   return canales.length ? 'Avisos por ' + canales.join(' y ') : 'Sin avisos';
 }
@@ -97,6 +111,10 @@ Pantallas.solicitudNueva = ({ params }) => {
       b.equipo = params.get('equipo');
       b.descripcion = eq ? `Revisión periódica: ${eq.nombre} ${eq.marca}`.trim() : '';
       b.origen = '/mi-vivienda/equipos';
+      /* Una revisión no es urgente: el calendario se abre en la fecha de la próxima revisión */
+      b.urgente = false;
+      if (eq && eq.proxima) b.dia = Datos.diaDesde(eq.proxima);
+      else b.dia = 'lun';
     }
     Store.cambiar(s => { s.borrador = b; });
     /* Quita ?pro=… de la dirección para que al repintar no se cree otro borrador */
@@ -138,12 +156,13 @@ Pantallas.solicitudNueva = ({ params }) => {
             placeholder="Por ejemplo: fuga de agua bajo el fregadero de la cocina">${UI.esc(b.descripcion)}</textarea>
           <div class="invalid-feedback">Cuéntanos brevemente qué ocurre.</div>
         </div>
+        ${eqFijo ? '<input type="checkbox" id="s-urg" hidden>' : `
         <div class="fila-interruptor mb-3">
           <label class="fw-semibold" for="s-urg">Es urgente: priorizar profesionales con hueco hoy</label>
           <div class="form-check form-switch m-0">
             <input class="form-check-input" type="checkbox" role="switch" id="s-urg" ${b.urgente ? 'checked' : ''}>
           </div>
-        </div>
+        </div>`}
         <div class="mb-3">
           <span class="form-label d-block">Fotos (opcional)</span>
           <div class="fotos">
@@ -217,6 +236,13 @@ Pantallas.solicitudNueva = ({ params }) => {
         }
         Store.cambiar(s => {
           s.borrador.dia = s.borrador.urgente ? 'hoy' : (s.borrador.dia || 'mie');
+          /* Revisión de un equipo: se abre en el primer día con hueco desde la fecha de la revisión */
+          const eq = s.borrador.equipo && s.equipos.find(x => x.id === s.borrador.equipo);
+          if (eq && eq.proxima && !s.borrador.franjas.length) {
+            const desde = DIAS.findIndex(d => d.id === Datos.diaDesde(eq.proxima));
+            const conHueco = DIAS.slice(desde).find(d => s.borrador.pros.some(id => Datos.libres(Datos.profesional(id), d.id).length));
+            if (conHueco) s.borrador.dia = conHueco.id;
+          }
           s.borrador.franjas = s.borrador.franjas.filter(fr => s.borrador.pros.some(id => Datos.libres(Datos.profesional(id), fr.dia).includes(fr.hora)));
         });
         if (editar) {
@@ -258,6 +284,13 @@ Pantallas.solicitudHorario = ({ params } = { params: new URLSearchParams() }) =>
   const nElegidas = dia => b.franjas.filter(f => f.dia === dia).length;
   const hayHoy = b.franjas.some(f => f.dia === 'hoy');
   const urg = pros[0].urgencia;
+  /* Calendario por páginas de 5 días: se ve la página del día elegido y «Más días» avanza */
+  const POR_PAGINA = 5;
+  const idxDia = Math.max(0, DIAS.findIndex(d => d.id === b.dia));
+  const pagina = Math.floor(idxDia / POR_PAGINA);
+  const visibles = DIAS.slice(pagina * POR_PAGINA, pagina * POR_PAGINA + POR_PAGINA);
+  const hayMas = (pagina + 1) * POR_PAGINA < DIAS.length;
+  const mesIni = visibles[0].mesLargo, mesFin = visibles[visibles.length - 1].mesLargo;
 
   return {
     titulo: '¿Cuándo te viene bien?',
@@ -266,10 +299,15 @@ Pantallas.solicitudHorario = ({ params } = { params: new URLSearchParams() }) =>
     html: `
       <p class="paso">Paso 2 de 3 · Disponibilidad</p>
       <div class="progreso" role="progressbar" aria-label="Paso 2 de 3" aria-valuemin="0" aria-valuemax="3" aria-valuenow="2"><div style="width: 67%"></div></div>
-      <div class="dias mb-3" role="tablist" aria-label="Día">
-        ${DIAS.filter(d => !d.extra).map(d => `<button type="button" role="tab" class="dia ${d.id === b.dia ? 'activo' : ''}" data-dia="${d.id}"
+      <p class="mes-dias" aria-live="polite">${mesIni === mesFin ? mesIni : mesIni + ' – ' + mesFin}</p>
+      <div class="dias mb-3">
+        ${pagina > 0 ? `<button type="button" class="dia mas" id="dias-ant" aria-label="Días anteriores"><i class="bi bi-chevron-left" aria-hidden="true"></i></button>` : ''}
+        <div class="dias-lista" role="tablist" aria-label="Día">
+        ${visibles.map(d => `<button type="button" role="tab" class="dia ${d.id === b.dia ? 'activo' : ''}" data-dia="${d.id}"
             aria-selected="${d.id === b.dia}">${d.corto}<strong>${d.num}</strong>
             <span class="punto">${nElegidas(d.id) ? '● ' + nElegidas(d.id) : (libresDia(d.id).length ? '' : 'completo')}</span></button>`).join('')}
+        </div>
+        ${hayMas ? `<button type="button" class="dia mas" id="dias-sig" aria-label="Ver más días">Más<strong><i class="bi bi-chevron-right" aria-hidden="true"></i></strong><span class="punto">días</span></button>` : ''}
       </div>
       <fieldset>
         <legend class="fs-6 fw-semibold">${pros.length === 1 ? `Horas libres de ${pros[0].nombre}.` : 'Horas en las que al menos uno está libre.'} Elige una o varias.</legend>
@@ -315,10 +353,19 @@ Pantallas.solicitudHorario = ({ params } = { params: new URLSearchParams() }) =>
       <div class="caja info pequeno"><i class="bi bi-lock-fill" aria-hidden="true"></i> Tu dirección solo se comparte al confirmar la cita.</div>
       <div class="d-grid mt-3"><button type="button" id="siguiente" class="btn btn-primary">${editar ? 'Guardar y volver a revisar' : 'Siguiente: revisar y enviar'}</button></div>`,
     montar(raiz) {
-      raiz.querySelectorAll('.dia').forEach(btn => btn.addEventListener('click', () => {
+      raiz.querySelectorAll('.dia[data-dia]').forEach(btn => btn.addEventListener('click', () => {
         Store.cambiar(s => { s.borrador.dia = btn.dataset.dia; });
         App.pintar({ mantenerScroll: true });
       }));
+      /* Cambiar de página de días: se elige el primer día de la página nueva */
+      const irPagina = (n, foco) => {
+        Store.cambiar(s => { s.borrador.dia = DIAS[n * POR_PAGINA].id; });
+        App.pintar({ mantenerScroll: true });
+        const b2 = document.getElementById(foco) || document.querySelector('.dia.activo');
+        if (b2) b2.focus();
+      };
+      const sig = raiz.querySelector('#dias-sig'); if (sig) sig.addEventListener('click', () => irPagina(pagina + 1, 'dias-sig'));
+      const ant = raiz.querySelector('#dias-ant'); if (ant) ant.addEventListener('click', () => irPagina(pagina - 1, 'dias-ant'));
       raiz.querySelectorAll('.franja').forEach(chk => chk.addEventListener('change', () => {
         Store.cambiar(s => {
           const bb = s.borrador;
@@ -497,11 +544,13 @@ Pantallas.solicitudEnviada = ({ params }) => {
   const quien = pros.length === 1 ? pros[0].nombre : 'Los profesionales';
   const urgente = sol.flujo === 'urgente';
   const queEspera = urgente ? 'confirme una de tus franjas' : pros.length === 1 ? 'te envíe su presupuesto' : 'respondan con sus presupuestos';
+  const canal = canalesAviso(avisosSol(sol));
+  const pasoAviso = canal ? `Te llega el aviso por ${canal}.` : 'Sin avisos: lo verás entrando en Solicitudes.';
   const pasos = urgente
-    ? [`${quien} confirma una de tus franjas o te propone otra hora.`, 'Te llega el aviso por WhatsApp y email.', 'Aceptas la cita desde Solicitudes.']
+    ? [`${quien} confirma una de tus franjas o te propone otra hora.`, pasoAviso, 'Aceptas la cita desde Solicitudes.']
     : pros.length === 1
-      ? [`${quien} te envía su presupuesto con una de tus franjas.`, 'Te llega el aviso por WhatsApp y email.', 'Lo revisas y, si te encaja, lo aceptas y queda la cita.']
-      : ['Cada profesional te envía su presupuesto.', 'Te llega el aviso por WhatsApp y email.', 'Comparas los presupuestos y eliges uno.'];
+      ? [`${quien} te envía su presupuesto con una de tus franjas.`, pasoAviso, 'Lo revisas y, si te encaja, lo aceptas y queda la cita.']
+      : ['Cada profesional te envía su presupuesto.', pasoAviso, 'Comparas los presupuestos y eliges uno.'];
   return {
     titulo: 'Nueva solicitud',
     nav: 'buscar',
@@ -548,7 +597,7 @@ Pantallas.citaPropuesta = ({ m }) => {
         <div class="text-center my-4">
           <div class="spinner-border text-primary" role="status" aria-hidden="true"></div>
           <p class="mt-3" aria-live="polite">Esperando a que ${pro.nombre} confirme una de tus franjas…</p>
-          <p class="pequeno texto-gris">Te avisaremos por WhatsApp y email. Puedes salir de esta pantalla.</p>
+          <p class="pequeno texto-gris">${teAvisaremos(avisosSol(sol))} Puedes salir de esta pantalla.</p>
         </div>
         <div class="d-grid"><a class="btn btn-outline-primary" href="#/">Volver a Inicio</a></div>`
     };
@@ -605,7 +654,7 @@ Pantallas.citaPropuesta = ({ m }) => {
             x.aceptado = { fecha: 'hoy', total: Datos.totales(x.presupuestos[0]).total, pre: preId };
           }
         });
-        UI.aviso(`Cita confirmada: ${textoCita}. Te avisaremos por WhatsApp y email.`);
+        UI.aviso(`Cita confirmada: ${textoCita}.${canalesAviso(avisosSol(sol)) ? ' Te avisaremos por ' + canalesAviso(avisosSol(sol)) + '.' : ''}`);
         UI.ir('/');
       });
       raiz.querySelector('#otra').addEventListener('click', async () => {

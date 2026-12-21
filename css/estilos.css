@@ -457,3 +457,15 @@ button.vista-previa { width: 100%; height: auto; padding: 14px; background: #f1f
   display: flex; justify-content: space-between; align-items: center; gap: 12px;
   border: 1px solid #c9ced4; border-radius: 10px; padding: 10px 12px;
 }
+
+/* 10 · calendario por páginas con «Más días» a la derecha */
+.mes-dias { margin: 0 0 6px; font-size: .85rem; font-weight: 600; color: #495057; }
+.mes-dias::first-letter { text-transform: uppercase; }
+.dias { align-items: stretch; }
+.dias-lista { display: flex; gap: 6px; flex: 1 1 auto; min-width: 0; }
+.dias-lista .dia { flex: 1 1 0; min-width: 0; }
+.dia.mas { min-width: 40px; color: var(--mh-azul); font-weight: 600; }
+#dias-ant { min-width: 32px; padding: 0 4px; }
+.dias-lista .dia .punto { font-size: .62rem; white-space: nowrap; overflow: hidden; text-overflow: clip; }
+.dias-lista .dia { padding-left: 1px; padding-right: 1px; }
+.dias-lista .dia .punto { font-size: .58rem; }

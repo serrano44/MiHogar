@@ -2,19 +2,34 @@
    El estado se guarda en localStorage para que las acciones se mantengan al recargar.
    Para volver al estado inicial entre participantes: abrir #/reiniciar (o #/demo) */
 
-const DIAS = [
-  { id: 'hoy', corto: 'Hoy', num: 15, largo: 'Hoy' },
-  { id: 'mie', corto: 'Mié', num: 16, largo: 'Miércoles 16' },
-  { id: 'jue', corto: 'Jue', num: 17, largo: 'Jueves 17' },
-  { id: 'vie', corto: 'Vie', num: 18, largo: 'Viernes 18' },
-  { id: 'sab', corto: 'Sáb', num: 19, largo: 'Sábado 19' },
-  /* Días de la semana siguiente: solo para la reparación en garantía (24) */
-  { id: 'lun', corto: 'Lun', num: 21, largo: 'Lunes 21', extra: true },
-  { id: 'mar', corto: 'Mar', num: 22, largo: 'Martes 22', extra: true },
-  { id: 'mie2', corto: 'Mié', num: 23, largo: 'Miércoles 23', extra: true }
-];
-
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const MESES_LARGOS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+/* Días que se pueden elegir: de hoy (martes 15 dic 2026) a unos 6 meses vista, sin domingos.
+   Los 5 primeros son la semana que se ve al entrar; el resto se ven con «Más días» (10).
+   Se mantienen los ids antiguos (hoy, mie… lun, mar, mie2) porque los usan los datos de ejemplo */
+const DIAS = (() => {
+  const nombres = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+  const cortos = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+  const fijos = { 0: 'hoy', 1: 'mie', 2: 'jue', 3: 'vie', 4: 'sab', 6: 'lun', 7: 'mar', 8: 'mie2' };
+  const lista = [];
+  for (let i = 0; i < 182; i++) {
+    const f = new Date(2026, 11, 15 + i);
+    if (f.getDay() === 0) continue;
+    const otroMes = !(f.getMonth() === 11 && f.getFullYear() === 2026);
+    const num = f.getDate();
+    const corto = i === 0 ? 'Hoy' : cortos[f.getDay()];
+    lista.push({
+      id: fijos[i] || `d${i}`, i, corto, num, mes: MESES[f.getMonth()], anio: f.getFullYear(),
+      fecha: `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(num).padStart(2, '0')}`,
+      mesLargo: `${MESES_LARGOS[f.getMonth()]} ${f.getFullYear()}`,
+      largo: i === 0 ? 'Hoy' : `${nombres[f.getDay()]} ${num}${otroMes ? ' de ' + MESES_LARGOS[f.getMonth()] : ''}`,
+      etq: i === 0 ? 'Hoy' : `${corto} ${num}${otroMes ? ' ' + MESES[f.getMonth()] : ''}`,
+      extra: i > 4
+    });
+  }
+  return lista;
+})();
 
 const ESPECIALIDADES = [
   { id: 'fontaneria', nombre: 'Fontanería', icono: 'bi-droplet', claves: ['font', 'fuga', 'agua', 'grifo', 'tuber', 'desag'] },
@@ -200,26 +215,26 @@ const PROFESIONALES = [
   },
   {
     id: 'pinturas-levante', nombre: 'Pinturas Levante', esp: 'pintura',
-    nota: 4.6, opiniones: 21, precioHora: 22, desplazamiento: 0, urgencia: 0,
+    nota: 4.6, opiniones: 21, precioHora: 22, desplazamiento: 20, urgencia: 0,
     puntualidad: 94, responde: '< 1 día', proxHueco: 'Lun 21',
     libres: { hoy: [], mie: [], jue: ['09:00–11:00'], vie: ['09:00–11:00'], sab: [] }
   },
   {
     id: 'pintura-marti', nombre: 'Pintura Martí', esp: 'pintura',
-    nota: 4.3, opiniones: 12, precioHora: 20, desplazamiento: 0, urgencia: 0,
+    nota: 4.3, opiniones: 12, precioHora: 20, desplazamiento: 12, urgencia: 0,
     puntualidad: 90, responde: '< 1 día', proxHueco: 'Mar 22',
     libres: { hoy: [], mie: [], jue: [], vie: ['11:00–13:00'], sab: [] }
   },
   {
     id: 'pinta-y-listo', nombre: 'Pinta y Listo', esp: 'pintura',
-    nota: 4.1, opiniones: 15, precioHora: 18, desplazamiento: 0, urgencia: 0,
+    nota: 4.1, opiniones: 15, precioHora: 18, desplazamiento: 15, urgencia: 0,
     puntualidad: 85, responde: '< 1 día', proxHueco: 'Jue 17',
     libres: { hoy: [], mie: [], jue: ['17:00–19:00'], vie: ['09:00–11:00'], sab: ['09:00–11:00'] }
   },
   /* Profesional recomendado (fuera del directorio): aparece al añadirlo en la pantalla 08 */
   {
     id: 'juan-perez', nombre: 'Juan Pérez', esp: 'pintura', recomendadoPor: 'Lola',
-    nota: null, opiniones: 0, precioHora: 20, desplazamiento: 0, urgencia: 0,
+    nota: null, opiniones: 0, precioHora: 20, desplazamiento: 20, urgencia: 0,
     puntualidad: null, responde: '< 1 día', proxHueco: 'Mié 16',
     contacto: 'Juan Pérez · 600 222 333',
     libres: { hoy: [], mie: ['09:00–11:00'], jue: ['09:00–11:00'], vie: ['17:00–19:00'], sab: [] }
@@ -239,13 +254,13 @@ const PROFESIONALES = [
   },
   {
     id: 'limpiezas-turia', nombre: 'Limpiezas Turia', esp: 'limpieza',
-    nota: 4.8, opiniones: 55, precioHora: 15, desplazamiento: 0, urgencia: 10,
+    nota: 4.8, opiniones: 55, precioHora: 15, desplazamiento: 10, urgencia: 10,
     puntualidad: 97, responde: '< 1 h', proxHueco: 'Hoy 17:00–19:00',
     libres: { hoy: ['17:00–19:00'], mie: ['09:00–11:00', '11:00–13:00'], jue: ['09:00–11:00'], vie: ['09:00–11:00'], sab: ['09:00–11:00'] }
   },
   {
     id: 'reformas-albufera', nombre: 'Reformas Albufera', esp: 'reformas',
-    nota: 4.2, opiniones: 11, precioHora: 30, desplazamiento: 0, urgencia: 0,
+    nota: 4.2, opiniones: 11, precioHora: 30, desplazamiento: 20, urgencia: 0,
     puntualidad: 84, responde: '< 1 día', proxHueco: 'Vie 18',
     libres: { hoy: [], mie: [], jue: [], vie: ['09:00–11:00'], sab: [] }
   },
@@ -318,9 +333,9 @@ const ESTADO_INICIAL = {
       retraso: 'El técnico llegará 20 min tarde (18:20). Aviso enviado por WhatsApp.'
     },
     { id: 'persiana-dormitorio', titulo: 'Persiana dormitorio', esp: 'reformas', estado: 'curso', pros: ['reformas-albufera'], descripcion: 'La persiana del dormitorio no sube.', detalle: 'Técnico en casa desde 9:10', cita: 'Hoy · 09:00–11:00', coste: 85, enviadaEl: '9 dic', aceptado: { fecha: '11 dic', total: 85, pre: 'pre-persiana' },
-      presupuestos: [{ id: 'pre-persiana', pro: 'reformas-albufera', conIva: true, manoObra: 60, materiales: 25, desplazamiento: 0, plazo: 1, garantia: '1 año', muebles: false, pago: 'Al finalizar el trabajo', recibido: '10 dic', estado: 'aceptado' }] },
+      presupuestos: [{ id: 'pre-persiana', pro: 'reformas-albufera', conIva: true, manoObra: 45, materiales: 20, desplazamiento: 20, plazo: 1, garantia: '1 año', muebles: false, pago: 'Al finalizar el trabajo', recibido: '10 dic', estado: 'aceptado' }] },
     { id: 'revision-caldera-2026', titulo: 'Revisión caldera 2026', esp: 'climatizacion', estado: 'finalizado', pros: ['calderas-turia'], descripcion: 'Revisión anual de la caldera.', detalle: 'Ene 2026 · Valorado con 5 ★', coste: 80, enviadaEl: '5 ene', aceptado: { fecha: '7 ene', total: 80, pre: 'pre-caldera' },
-      presupuestos: [{ id: 'pre-caldera', pro: 'calderas-turia', conIva: true, manoObra: 65, materiales: 0, desplazamiento: 15, plazo: 1, garantia: '1 año', muebles: false, pago: 'Al finalizar el trabajo', recibido: '6 ene', estado: 'aceptado' }], valoracion: { general: 5, puntualidad: 5, calidad: 5, precio: 5, comentario: '' } },
+      presupuestos: [{ id: 'pre-caldera', pro: 'calderas-turia', conIva: true, manoObra: 55, materiales: 10, desplazamiento: 15, plazo: 1, garantia: '1 año', muebles: false, pago: 'Al finalizar el trabajo', recibido: '6 ene', estado: 'aceptado' }], valoracion: { general: 5, puntualidad: 5, calidad: 5, precio: 5, comentario: '' } },
     { id: 'cerradura-trastero', titulo: 'Cerradura trastero', esp: 'cerrajeria', estado: 'cancelado', pros: ['cerrajeria-centro'], descripcion: 'Cambiar la cerradura del trastero.', detalle: 'Cancelada por ti · sin coste', enviadaEl: '20 nov' }
   ],
   historial: [
@@ -336,9 +351,9 @@ const ESTADO_INICIAL = {
     { id: 'd-aire', tipo: 'Factura', titulo: 'Factura · Aire acondicionado', fecha: 'Jun 2022', fechaLarga: '20/06/2022', pro: 'Clima Levante', importe: 1450, equipo: 'aire', orden: 20220620 }
   ],
   equipos: [
-    { id: 'caldera', nombre: 'Caldera de gas', marca: 'Junkers', detalle: 'instalada 2019', ubicacion: 'Galería', esp: 'climatizacion', revision: 'Próxima revisión: 15 ene 2027', aviso: true },
-    { id: 'lavavajillas', nombre: 'Lavavajillas', marca: 'Bosch', detalle: 'garantía hasta 2028', ubicacion: 'Cocina', esp: 'electrodomesticos', revision: null, aviso: false },
-    { id: 'aire', nombre: 'Aire acondicionado', marca: 'Daikin', detalle: 'instalado 2022', ubicacion: 'Salón', esp: 'climatizacion', revision: 'Limpieza filtros: may 2027', aviso: false }
+    { id: 'caldera', nombre: 'Caldera de gas', marca: 'Junkers', detalle: 'instalada 2019', ubicacion: 'Galería', esp: 'climatizacion', proxima: '2027-01-15', aviso: true },
+    { id: 'lavavajillas', nombre: 'Lavavajillas', marca: 'Bosch', detalle: 'garantía hasta 2028', ubicacion: 'Cocina', esp: 'electrodomesticos', proxima: null, aviso: false },
+    { id: 'aire', nombre: 'Aire acondicionado', marca: 'Daikin', detalle: 'instalado 2022', ubicacion: 'Salón', esp: 'climatizacion', proxima: '2027-05-12', aviso: false }
   ]
 };
 
@@ -376,7 +391,31 @@ const Datos = {
     const rec = PROFESIONALES.filter(p => p.esp === esp && p.recomendadoPor && s.favoritos.includes(p.id));
     return [...base, ...rec, ...s.misProfesionales.filter(p => p.esp === esp)];
   },
-  libres(pro, dia) { return (pro.libres && pro.libres[dia]) || []; },
+  libres(pro, dia) {
+    if (pro.libres && pro.libres[dia]) return pro.libres[dia];
+    /* Días más adelante: se repiten las horas libres de su semana tipo, con algún día completo */
+    const d = Datos.dia(dia);
+    if (!d || d.i <= 4 || pro.oficial || !pro.libres) return [];
+    const claves = ['mie', 'jue', 'vie', 'sab'];
+    const h = [...pro.id].reduce((a, c) => a + c.charCodeAt(0), 0);
+    if ((d.i + h) % 5 === 0) return [];
+    for (let k = 0; k < claves.length; k++) {
+      const l = pro.libres[claves[(d.i + h + k) % claves.length]];
+      if (l && l.length) return l;
+    }
+    return [];
+  },
+  /* Primer día elegible en una fecha o después («2027-01-15» o «2027-05») */
+  diaDesde(fecha) {
+    const f = fecha.length === 7 ? fecha + '-01' : fecha;
+    return (DIAS.find(d => d.fecha >= f) || DIAS[DIAS.length - 1]).id;
+  },
+  /* Texto de la próxima revisión de un equipo: siempre «Próxima revisión: …» */
+  textoRevision(e) {
+    if (!e.proxima) return null;
+    const [a, m, d] = e.proxima.split('-');
+    return `Próxima revisión: ${d ? +d + ' ' : ''}${MESES[+m - 1]} ${a}`;
+  },
   libreHoy(pro) { return Datos.libres(pro, 'hoy').length > 0; },
   /* Todas las opiniones de un profesional (tantas como pro.opiniones), de la más reciente a la más antigua */
   opiniones(pro) {
@@ -473,7 +512,7 @@ const Datos = {
 };
 
 const Store = {
-  clave: 'mihogar-v3',
+  clave: 'mihogar-v4',
   _s: null,
   get() {
     if (!this._s) {
