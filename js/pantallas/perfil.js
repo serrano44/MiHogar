@@ -155,9 +155,7 @@ Pantallas.personas = () => {
           <div class="invalid-feedback">Escribe su nombre.</div>
         </div>
         <div class="mb-3">
-          <label class="form-label" for="i-contacto">Teléfono o email <span class="obligatorio">*</span></label>
-          <input id="i-contacto" class="form-control" required pattern="([0-9 ]{9,}|[^@ ]+@[^@ ]+\\.[^@ ]+)">
-          <div class="invalid-feedback">Escribe un teléfono de 9 cifras o un email.</div>
+          ${UI.campoTelefono({ id: 'i-contacto', etiqueta: 'Teléfono o email', conEmail: true })}
         </div>
         <div class="mb-3">
           <label class="form-label" for="i-relacion">Relación</label>
@@ -214,8 +212,12 @@ Pantallas.personas = () => {
       }));
 
       const f = raiz.querySelector('#f-invitar');
+      const contacto = () => UI.validarTelefono(raiz, 'i-contacto', true);
+      raiz.querySelector('#i-contacto').addEventListener('input', contacto);
+      raiz.querySelector('#i-contacto-pref').addEventListener('change', contacto);
       f.addEventListener('submit', ev => {
         ev.preventDefault();
+        contacto();
         f.classList.add('was-validated');
         if (!f.checkValidity()) { f.querySelector(':invalid').focus(); return; }
         const nombre = raiz.querySelector('#i-nombre').value.trim();
@@ -224,7 +226,7 @@ Pantallas.personas = () => {
         Store.cambiar(st => {
           st.personas.push({
             id: 'p-' + Date.now().toString(36), nombre, relacion: raiz.querySelector('#i-relacion').value,
-            contacto: raiz.querySelector('#i-contacto').value.trim(), permisos
+            contacto: UI.contacto(raiz, 'i-contacto'), permisos
           });
         });
         UI.aviso(`Invitación enviada a ${nombre} por WhatsApp o email.`);
@@ -254,9 +256,7 @@ Pantallas.datos = () => {
           <div class="invalid-feedback">El nombre no puede quedar vacío.</div>
         </div>
         <div class="mb-3">
-          <label class="form-label" for="u-tel">Teléfono</label>
-          <input id="u-tel" type="tel" class="form-control" value="${UI.esc(u.telefono)}" required pattern="[0-9 ]{9,}" autocomplete="tel">
-          <div class="invalid-feedback">Escribe un móvil de 9 cifras.</div>
+          ${UI.campoTelefono({ id: 'u-tel', etiqueta: 'Teléfono', valor: u.telefono, prefijo: u.prefijo || '+34', obligatorio: true })}
         </div>
         <div class="mb-3">
           <label class="form-label" for="u-email">Email</label>
@@ -280,13 +280,18 @@ Pantallas.datos = () => {
     montar(raiz) {
       raiz.querySelector('#otra-viv').addEventListener('click', () => UI.aviso('Podrás añadir otra vivienda (por ejemplo, la de tu madre) próximamente.'));
       const f = raiz.querySelector('#f-datos');
+      const tel = () => UI.validarTelefono(raiz, 'u-tel');
+      raiz.querySelector('#u-tel').addEventListener('input', tel);
+      raiz.querySelector('#u-tel-pref').addEventListener('change', tel);
       f.addEventListener('submit', ev => {
         ev.preventDefault();
+        tel();
         f.classList.add('was-validated');
         if (!f.checkValidity()) { f.querySelector(':invalid').focus(); return; }
         Store.cambiar(st => {
           st.usuario.nombre = raiz.querySelector('#u-nombre').value.trim();
-          st.usuario.telefono = raiz.querySelector('#u-tel').value.trim();
+          st.usuario.telefono = UI.formatoTelefono(raiz.querySelector('#u-tel').value);
+          st.usuario.prefijo = raiz.querySelector('#u-tel-pref').value;
           st.usuario.email = raiz.querySelector('#u-email').value.trim();
           st.usuario.frecuencia = raiz.querySelector('input[name=freq]:checked').value;
         });

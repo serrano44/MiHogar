@@ -8,7 +8,15 @@ Pantallas.estadoSolicitud = ({ m }) => {
   const pro = sol.pros && sol.pros.length === 1 ? Datos.profesional(sol.pros[0]) : null;
   const esp = Datos.especialidad(sol.esp);
 
-  const pasos = [
+  /* Urgente (E1): no hay presupuesto previo, se acepta un coste orientativo al confirmar la cita */
+  const urgente = sol.flujo === 'urgente';
+  const pasos = urgente ? [
+    { id: 'enviada', texto: 'Solicitud enviada' },
+    { id: 'recibido', texto: 'Cita propuesta' },
+    { id: 'cita', texto: 'Cita concertada' },
+    { id: 'curso', texto: 'Trabajo en curso' },
+    { id: 'finalizado', texto: 'Finalizado' }
+  ] : [
     { id: 'enviada', texto: 'Solicitud enviada' },
     { id: 'pendiente', texto: 'Pendiente de presupuesto' },
     { id: 'recibido', texto: 'Presupuesto recibido' },
@@ -16,7 +24,9 @@ Pantallas.estadoSolicitud = ({ m }) => {
     { id: 'curso', texto: 'Trabajo en curso' },
     { id: 'finalizado', texto: 'Finalizado' }
   ];
-  const indice = { enviada: 0, propuesta: 0, pendiente: 1, recibido: 2, cita: 3, curso: 4, finalizado: 5 }[sol.estado];
+  const indice = (urgente
+    ? { enviada: 0, propuesta: 1, cita: 2, curso: 3, finalizado: 4 }
+    : { enviada: 0, propuesta: 0, pendiente: 1, recibido: 2, cita: 3, curso: 4, finalizado: 5 })[sol.estado];
 
   const lineaTiempo = sol.estado === 'cancelado' ? `
     <div class="caja info"><i class="bi bi-x-circle"></i> ${UI.esc(sol.detalle || 'Solicitud cancelada')}</div>` : `
@@ -24,7 +34,7 @@ Pantallas.estadoSolicitud = ({ m }) => {
       ${pasos.map((p, i) => `
         <li class="${i < indice ? 'hecho' : i === indice ? 'actual' : ''}" ${i === indice ? 'aria-current="step"' : ''}>
           <span class="fw-semibold">${p.texto}${i === indice ? ' · estado actual' : ''}</span>
-          ${p.id === 'recibido' && sol.aceptado && i < indice ? `<br><span class="pequeno texto-gris">Aceptado el ${sol.aceptado.fecha} · ${UI.euros(sol.aceptado.total)} (IVA incl.)</span>` : ''}
+          ${p.id === 'recibido' && sol.aceptado && i < indice ? `<br><span class="pequeno texto-gris">${urgente ? 'Coste orientativo aceptado' : 'Aceptado el ' + sol.aceptado.fecha} · ${UI.euros(sol.aceptado.total)} (IVA incl.)</span>` : ''}
           ${p.id === 'cita' && i === indice && sol.cita ? `<br><span class="pequeno">${sol.cita}</span>` : ''}
         </li>`).join('')}
     </ol>`;
@@ -41,7 +51,9 @@ Pantallas.estadoSolicitud = ({ m }) => {
     acciones = `<div class="caja info">El técnico está trabajando en tu casa.</div>
       <div class="d-grid"><button type="button" id="mensaje" class="btn btn-outline-primary">Mensaje al técnico</button></div>`;
   } else if (sol.estado === 'recibido') {
-    acciones = `<div class="d-grid"><a class="btn btn-primary" href="#/solicitudes/${sol.id}/presupuestos">Ver y comparar presupuestos</a></div>`;
+    acciones = `<div class="d-grid"><a class="btn btn-primary" href="#/solicitudes/${sol.id}/presupuestos">${sol.presupuestos.length > 1 ? 'Ver y comparar presupuestos' : 'Ver el presupuesto'}</a></div>`;
+  } else if (sol.estado === 'enviada' && sol.flujo === 'presupuesto') {
+    acciones = `<div class="caja info"><span class="spinner-border spinner-border-sm text-primary me-2" aria-hidden="true"></span>Esperando el presupuesto de ${pro.nombre}. Te avisaremos por WhatsApp y email.</div>`;
   } else if (sol.estado === 'enviada' || sol.estado === 'propuesta') {
     acciones = sol.pros.length === 1
       ? `<div class="d-grid"><a class="btn btn-primary" href="#/solicitudes/${sol.id}/cita">${sol.estado === 'propuesta' ? 'Ver cita propuesta' : 'Ver respuesta del profesional'}</a></div>`
@@ -55,10 +67,11 @@ Pantallas.estadoSolicitud = ({ m }) => {
     acciones += `<div class="d-grid mt-2"><a class="btn btn-outline-primary" href="#/mi-vivienda">Ver factura y garantía en Mi vivienda</a></div>`;
   }
 
+  /* «Ver presupuesto ›» dentro de la tarjeta, como en el boceto: abre el desglose en modo consulta */
   const verPresupuesto = sol.aceptado
     ? (sol.aceptado.pre
-      ? `<a href="#/solicitudes/${sol.id}/presupuestos/${sol.aceptado.pre}">Ver presupuesto ›</a>`
-      : `<a href="#" id="ver-pre">Ver presupuesto ›</a>`)
+      ? `<a href="#/solicitudes/${sol.id}/presupuestos/${sol.aceptado.pre}?ver=1" class="ver-pre">Ver presupuesto ›</a>`
+      : `<a href="#" id="ver-pre" class="ver-pre">Ver presupuesto ›</a>`)
     : '';
 
   return {
@@ -67,13 +80,16 @@ Pantallas.estadoSolicitud = ({ m }) => {
     nav: 'solicitudes',
     html: `
       <div class="tarjeta">
-        <div class="pequeno texto-gris">${esp.nombre}${pro ? ' · ' + pro.nombre : ''}</div>
-        <div class="tarjeta-titulo">${UI.esc(sol.descripcion || sol.titulo)}</div>
+        <div class="d-flex justify-content-between gap-2">
+          <div class="fw-bold">${esp.nombre}${pro ? ' · ' + pro.nombre : ''}</div>
+          ${verPresupuesto}
+        </div>
+        <div class="pequeno">${UI.textoLargo(sol.descripcion || sol.titulo)}</div>
         ${sol.cita && ['cita', 'curso'].includes(sol.estado) ? `<div class="mt-1"><i class="bi bi-calendar-event"></i> ${sol.cita}</div>` : ''}
+        ${sol.garantia ? '<div class="pequeno texto-ok mt-1"><i class="bi bi-shield-check"></i> Reparación en garantía · sin coste</div>' : ''}
       </div>
       ${sol.retraso && sol.estado === 'cita' ? `<div class="caja aviso" role="status"><i class="bi bi-exclamation-triangle-fill texto-aviso"></i> ${sol.retraso}</div>` : ''}
       ${lineaTiempo}
-      ${verPresupuesto ? `<p>${verPresupuesto}</p>` : ''}
       ${acciones}
       <div class="d-grid mt-3"><button type="button" id="ayuda" class="btn btn-link"><i class="bi bi-chat-dots"></i> Ayuda MiHogar: hablar con una persona</button></div>`,
     montar(raiz) {
@@ -104,10 +120,14 @@ Pantallas.estadoSolicitud = ({ m }) => {
         const elegida = await UI.confirmar({
           titulo: 'Cambiar cita',
           texto: `<p>Horas libres de ${pro.nombre}. Elige la que te venga bien:</p>
-            ${opciones.map((o, i) => `<label class="opcion-check"><input type="radio" name="nueva" value="${i}" ${i === 0 ? 'checked' : ''}><span>${o.dia.largo} · ${o.hora}</span></label>`).join('')}
+            ${opciones.map((o, i) => `<label class="opcion-check"><input type="radio" name="nueva" value="${i}"><span>${o.dia.largo} · ${o.hora}</span></label>`).join('')}
+            <div class="text-danger pequeno d-none err-eleccion" role="alert">Elige la nueva hora.</div>
             <p class="pequeno texto-gris mb-0">Cambiarla es gratis hasta 24 h antes o si el técnico se retrasa.</p>`,
           si: 'Cambiar cita', no: 'Mantener la actual',
-          alAbrir: { valor: el => opciones[+el.querySelector('input[name=nueva]:checked').value] }
+          alAbrir: {
+            validar: el => { const ok = !!el.querySelector('input[name=nueva]:checked'); el.querySelector('.err-eleccion').classList.toggle('d-none', ok); return ok; },
+            valor: el => opciones[+el.querySelector('input[name=nueva]:checked').value]
+          }
         });
         if (!elegida) return;
         Store.cambiar(s => {
@@ -199,7 +219,7 @@ Pantallas.valorar = ({ m, params }) => {
         <h3>¿Algo ha quedado mal?</h3>
         <p>Avisa al profesional. Si está en garantía, quedará registrado.</p>
         <div class="d-grid"><button type="button" id="incidencia" class="btn btn-outline-danger">Notificar una incidencia</button></div>
-        ${(sol.incidencias || []).map(i => `<div class="caja aviso pequeno mt-2">Incidencia enviada: «${UI.esc(i)}»</div>`).join('')}
+        ${(sol.incidencias || []).map(i => `<div class="caja aviso pequeno mt-2"><strong>Incidencia enviada:</strong> ${UI.textoLargo(i)}</div>`).join('')}
       </section>
       <a class="caja ok d-block text-decoration-none text-reset" href="#/mi-vivienda"><i class="bi bi-check-circle-fill texto-ok"></i> Factura y garantía guardadas en Mi vivienda ›</a>`,
     montar(raiz) {
@@ -248,28 +268,46 @@ Pantallas.valorar = ({ m, params }) => {
   };
 };
 
-/* Página de apoyo para moderar los tests (no forma parte del diseño) */
-Pantallas.demo = () => ({
-  titulo: 'Moderación del test',
-  nav: false,
-  html: `
-    <p class="texto-gris">Página interna para preparar cada sesión. No la ven los participantes.</p>
-    <div class="d-grid gap-2">
-      <button type="button" class="btn btn-danger" id="d-reiniciar">Reiniciar todos los datos</button>
-      <button type="button" class="btn btn-outline-primary" id="d-sesion">Reiniciar y entrar como Marta</button>
-      <button type="button" class="btn btn-outline-primary" id="d-campana">Terminar el trabajo de la campana (para E3: valorar)</button>
-      <a class="btn btn-outline-primary" href="#/">Ir a Inicio</a>
-    </div>`,
-  montar(raiz) {
-    raiz.querySelector('#d-reiniciar').addEventListener('click', () => { Store.reiniciar(); UI.aviso('Datos reiniciados.'); });
-    raiz.querySelector('#d-sesion').addEventListener('click', () => {
-      Store.reiniciar();
-      Store.cambiar(s => { s.sesion = true; });
-      UI.ir('/');
-    });
-    raiz.querySelector('#d-campana').addEventListener('click', () => {
-      Store.finalizar('campana-extractora');
-      UI.aviso('La campana queda finalizada y pendiente de valorar.');
-    });
-  }
-});
+/* Página de apoyo para moderar los tests (no forma parte del diseño).
+   Ningún botón saca del panel: se prepara todo y luego se pulsa «Empezar el test» */
+Pantallas.demo = () => {
+  const s = Store.get();
+  const campana = Store.solicitud('campana-extractora');
+  const nuevas = s.solicitudes.filter(x => x.id.startsWith('sol-') || x.id.startsWith('rep-')).length;
+  return {
+    titulo: 'Moderación del test',
+    nav: false,
+    html: `
+      <p class="texto-gris">Página interna para preparar cada sesión. No la ven los participantes.</p>
+      <div class="tarjeta">
+        <div class="tarjeta-titulo mb-1">Estado actual</div>
+        <div>Sesión: <strong>${s.sesion ? 'iniciada como Marta' : 'cerrada'}</strong></div>
+        <div>Campana extractora: <strong>${ESTADOS[campana.estado].texto}${campana.estado === 'finalizado' && !campana.valoracion ? ' (pendiente de valorar)' : ''}</strong></div>
+        <div>Solicitudes creadas durante el test: <strong>${nuevas}</strong></div>
+      </div>
+      <div class="d-grid gap-2">
+        <button type="button" class="btn btn-outline-primary" id="d-sesion">Reiniciar y entrar como Marta</button>
+        <button type="button" class="btn btn-outline-primary" id="d-reiniciar">Reiniciar con la sesión cerrada (para probar acceso o registro)</button>
+        <button type="button" class="btn btn-outline-primary" id="d-campana" ${campana.estado === 'finalizado' ? 'disabled' : ''}>Terminar el trabajo de la campana (para E3: valorar)</button>
+        <a class="btn btn-primary mt-2" href="#/">Empezar el test (ir a Inicio)</a>
+      </div>`,
+    montar(raiz) {
+      raiz.querySelector('#d-sesion').addEventListener('click', () => {
+        Store.reiniciar();
+        Store.cambiar(st => { st.sesion = true; });
+        UI.aviso('Datos reiniciados. Sesión iniciada como Marta.');
+        App.pintar();
+      });
+      raiz.querySelector('#d-reiniciar').addEventListener('click', () => {
+        Store.reiniciar();
+        UI.aviso('Datos reiniciados. Sesión cerrada.');
+        App.pintar();
+      });
+      raiz.querySelector('#d-campana').addEventListener('click', () => {
+        Store.finalizar('campana-extractora');
+        UI.aviso('La campana queda finalizada y pendiente de valorar.');
+        App.pintar();
+      });
+    }
+  };
+};

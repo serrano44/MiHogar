@@ -61,16 +61,19 @@ Pantallas.vivienda = ({ params }) => {
     const activos = docs.filter(d => !d.eliminado);
     const borrados = docs.filter(d => d.eliminado);
     const texto = Datos.normalizar(`${h.titulo} ${h.pro} ${h.fecha} ${docs.map(d => d.tipo).join(' ')}`);
-    return `<article class="tarjeta" data-texto="${texto}">
+    const cuerpo = `
       <h2 class="h6 fw-bold mb-1">${UI.esc(h.titulo)}</h2>
       <div class="pequeno">${h.fecha} · ${h.importe ? UI.euros(h.importe) + ' · ' : ''}${UI.esc(h.pro)} · ${h.estado}</div>
       <div class="mt-2">
-        ${activos.map(d => `<a class="chip-doc" href="#/mi-vivienda/documentos/${d.id}"><i class="bi bi-file-earmark-text"></i> ${d.tipo}${d.garantiaHasta ? ` (hasta ${d.garantiaHasta.slice(3)})` : ''}</a>`).join(' ')}
+        ${activos.map(d => `<span class="etiqueta-doc"><i class="bi bi-file-earmark-text" aria-hidden="true"></i> ${d.tipo}${d.garantiaHasta ? ` (hasta ${d.garantiaHasta.slice(3)})` : ''}</span>`).join(' ')}
         ${!activos.length && borrados.length ? `<span class="pequeno texto-gris">Sin documentos · ${borrados.length} eliminado (recuperable 30 días)</span>
           <button type="button" class="btn btn-link btn-sm p-0 ms-1 recuperar" data-id="${borrados[0].id}">Recuperar</button>` : ''}
         ${!docs.length ? '<span class="pequeno texto-gris">Sin documentos</span>' : ''}
-      </div>
-    </article>`;
+      </div>`;
+    /* Con documento: toda la tarjeta es un enlace a su ficha (23) */
+    return activos.length
+      ? `<a class="tarjeta" href="#/mi-vivienda/documentos/${activos[0].id}" data-texto="${texto}">${cuerpo}</a>`
+      : `<article class="tarjeta" data-texto="${texto}">${cuerpo}</article>`;
   };
 
   return {
@@ -138,6 +141,18 @@ Pantallas.documentos = ({ params }) => {
   };
 };
 
+/* Datos que se muestran en la vista previa y en el PDF de un documento */
+function filasDocumento(d) {
+  const e = Datos.equipo(d.equipo);
+  return [
+    ['Tipo', d.tipo], ['Fecha', d.fechaLarga], ['Profesional', d.pro],
+    ...(e ? [['Equipo', `${e.nombre} ${e.marca}${e.ubicacion ? ' · ' + e.ubicacion : ''}`]] : []),
+    ['---'],
+    ...(d.importe ? [['Importe (IVA incl.)', UI.euros(d.importe), true]] : []),
+    ...(d.garantiaHasta ? [['Garantía hasta', d.garantiaHasta, true]] : [])
+  ];
+}
+
 /* 23 · Ficha de documento (con 25 · confirmar eliminación y 26 · deshacer) */
 Pantallas.documento = ({ m }) => {
   const d = Datos.documento(m[1]);
@@ -151,7 +166,14 @@ Pantallas.documento = ({ m }) => {
     volver: '/mi-vivienda/documentos',
     nav: 'vivienda',
     html: `
-      <div class="vista-previa" aria-hidden="true"><i class="bi bi-file-earmark-pdf"></i><span>Vista previa del documento</span></div>
+      <button type="button" class="vista-previa" id="abrir-doc" aria-label="Ver el documento completo">
+        <div class="hoja">
+          <div class="hoja-cab">MiHogar</div>
+          <div class="hoja-titulo">${UI.esc(d.tipo)}</div>
+          <div class="hoja-sub">${UI.esc(d.pro)} · ${d.fechaLarga}</div>
+          ${filasDocumento(d).filter(f => f[0] !== '---').map(([a, b, fuerte]) => `<div class="hoja-fila${fuerte ? ' fw-bold' : ''}"><span>${UI.esc(a)}</span><span>${UI.esc(b)}</span></div>`).join('')}
+        </div>
+      </button>
       ${d.garantiaHasta ? `<div class="caja ok fw-semibold"><i class="bi bi-shield-check texto-ok"></i> En garantía hasta el ${d.garantiaHasta}</div>` : ''}
       <table class="tarifas mb-3"><tbody>
         ${fila('Tipo', d.tipo)}
@@ -167,8 +189,15 @@ Pantallas.documento = ({ m }) => {
       ${d.garantiaHasta ? `<div class="d-grid mt-2"><a class="btn btn-primary" href="#/mi-vivienda/reparacion?doc=${d.id}">Pedir reparación con este documento</a></div>` : ''}
       <div class="d-grid mt-4"><button type="button" id="eliminar" class="btn btn-outline-danger">Eliminar documento</button></div>`,
     montar(raiz) {
-      raiz.querySelector('#descargar').addEventListener('click', () => UI.aviso(`Descargando «${d.titulo}.pdf»…`));
-      raiz.querySelector('#compartir').addEventListener('click', () => UI.aviso('Enlace copiado. Quien lo reciba podrá ver el documento sin registrarse.'));
+      const pdf = () => UI.pdf(d.tipo, `${d.pro} · ${d.fechaLarga}`, filasDocumento(d), 'Documento guardado en Mi vivienda · MiHogar');
+      const nombre = `${d.titulo.replace(/[·+]/g, '').replace(/\s+/g, ' ').trim()}.pdf`;
+      raiz.querySelector('#descargar').addEventListener('click', () => UI.descargar(pdf(), nombre));
+      raiz.querySelector('#abrir-doc').addEventListener('click', () => window.open(URL.createObjectURL(pdf()), '_blank'));
+      raiz.querySelector('#compartir').addEventListener('click', () => UI.compartir({
+        titulo: d.titulo,
+        texto: `${d.titulo} (${d.pro}, ${d.fechaLarga})${d.garantiaHasta ? `. En garantía hasta el ${d.garantiaHasta}` : ''}.`,
+        archivo: pdf(), nombre
+      }));
       raiz.querySelector('#eliminar').addEventListener('click', async () => {
         const ok = await UI.confirmar({
           titulo: '¿Eliminar este documento?',
@@ -199,7 +228,8 @@ Pantallas.reparacion = ({ params }) => {
   const e = Datos.equipo(d.equipo);
   const titulo = e ? `${e.nombre} ${e.marca} · ${e.ubicacion}` : d.titulo;
   const u = Store.get().usuario;
-  const destinos = [PROFESIONALES.find(p => p.id === 'sat-bosch'), Datos.profesional('electrohogar')];
+  /* La reparación va siempre a quien cubre la garantía del documento: no se puede cambiar */
+  const destino = Datos.profesional(d.garantiaCon) || PROFESIONALES.find(p => p.nombre === d.pro) || PROFESIONALES.find(p => p.id === 'sat-bosch');
   const franjas = ['lun', 'mar', 'mie2'].map(id => ({ dia: id, hora: '16:00–18:00' }));
 
   return {
@@ -211,8 +241,9 @@ Pantallas.reparacion = ({ params }) => {
       <div class="caja ok"><i class="bi bi-shield-check texto-ok"></i> En garantía hasta el ${d.garantiaHasta}</div>
       <form id="f-rep" novalidate>
         <div class="mb-3">
-          <div class="fila-etiqueta"><label class="form-label" for="r-dest">Se enviará a <span class="obligatorio">*</span></label><span class="nota-obligatorio">* Campo obligatorio</span></div>
-          <select id="r-dest" class="form-select">${destinos.map(p => `<option value="${p.id}">${p.nombre}</option>`).join('')}</select>
+          <div class="fila-etiqueta"><span class="form-label">Se enviará a</span><span class="nota-obligatorio">* Campo obligatorio</span></div>
+          <div class="campo-fijo"><i class="bi bi-shield-check texto-ok" aria-hidden="true"></i> ${destino.nombre}</div>
+          <div class="form-text">Es quien cubre la garantía de este aparato.</div>
         </div>
         <p class="mb-1 form-label">Se adjunta automáticamente</p>
         <p><span class="estado ok"><i class="bi bi-check-lg"></i> Factura de compra</span> <span class="estado ok"><i class="bi bi-check-lg"></i> Garantía</span></p>
@@ -227,17 +258,29 @@ Pantallas.reparacion = ({ params }) => {
             <span>${Datos.dia(fr.dia).largo} · 16–18 h</span></label>`).join('')}
           <div id="err-rf" class="text-danger pequeno d-none">Elige al menos una franja.</div>
         </fieldset>
-        <div class="mb-2">
-          <label class="form-label" for="r-recibe">Recibe al técnico</label>
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <span class="pequeno texto-gris">Recibe: <span id="txt-recibe">Marta</span> · Avisos por WhatsApp y email</span>
+          <button type="button" id="cambiar-recibe" class="btn btn-link btn-sm p-0" aria-expanded="false" aria-controls="zona-recibe">Cambiar</button>
+        </div>
+        <div id="zona-recibe" class="mb-2 d-none">
+          <label class="form-label" for="r-recibe">Quién recibe al técnico</label>
           <select id="r-recibe" class="form-select">${CONTACTOS.map(c => `<option value="${c.id}">${c.texto}</option>`).join('')}</select>
         </div>
-        <p class="pequeno texto-gris">Avisos por WhatsApp y email. Javier verá el estado de la reparación en su cuenta.</p>
         <p class="pequeno mb-1">Dirección: ${UI.esc(u.vivienda)}</p>
         <p class="pequeno">Teléfono de contacto: ${UI.esc(u.telefono)}</p>
+        <div class="caja info pequeno">Javier verá el estado de la solicitud de reparación en su cuenta.</div>
         <div class="d-grid"><button class="btn btn-primary">Enviar solicitud de reparación</button></div>
         <p class="pequeno texto-gris mt-2 text-center">Una sola gestión: no tienes que buscar ni adjuntar nada.</p>
       </form>`,
     montar(raiz) {
+      const zona = raiz.querySelector('#zona-recibe');
+      const sel = raiz.querySelector('#r-recibe');
+      raiz.querySelector('#cambiar-recibe').addEventListener('click', e => {
+        const abrir = zona.classList.toggle('d-none') === false;
+        e.currentTarget.setAttribute('aria-expanded', abrir);
+        if (abrir) sel.focus();
+      });
+      sel.addEventListener('change', () => { raiz.querySelector('#txt-recibe').textContent = Datos.contacto(sel.value).corto.split(' ·')[0]; });
       const f = raiz.querySelector('#f-rep');
       f.addEventListener('submit', ev => {
         ev.preventDefault();
@@ -246,8 +289,8 @@ Pantallas.reparacion = ({ params }) => {
         raiz.querySelector('#err-rf').classList.toggle('d-none', elegidas.length > 0);
         if (!f.checkValidity()) { f.querySelector(':invalid').focus(); return; }
         if (!elegidas.length) return;
-        const proId = raiz.querySelector('#r-dest').value;
-        const pro = Datos.profesional(proId);
+        const proId = destino.id;
+        const pro = destino;
         const id = 'rep-' + Date.now().toString(36);
         Store.cambiar(s => {
           s.solicitudes.unshift({
@@ -293,7 +336,7 @@ Pantallas.reparacionEnviada = ({ params }) => {
         <li>Te llega el aviso por WhatsApp y email.</li>
         <li>Javier también verá el estado en su cuenta.</li>
       </ol>
-      <p class="pequeno texto-gris">La reparación quedará guardada en el historial de Mi vivienda.</p>
+      <div class="caja info pequeno">La reparación quedará guardada en el historial de Mi vivienda.</div>
       <div class="d-grid gap-2">
         <a class="btn btn-primary" href="#/solicitudes/${sol.id}/cita">Ver mi solicitud</a>
         <a class="btn btn-outline-primary" href="#/mi-vivienda">Volver a Mi vivienda</a>
@@ -316,6 +359,11 @@ Pantallas.subirDocumento = () => {
           <span class="pequeno texto-gris" id="nombre-archivo">PDF, JPG o PNG</span>
         </label>
         <input id="archivo" type="file" accept=".pdf,image/*" class="visually-hidden" required>
+        <div id="archivo-elegido" class="archivo-elegido d-none">
+          <span id="archivo-icono"></span>
+          <span id="archivo-nombre" class="flex-grow-1 texto-usuario"></span>
+          <button type="button" id="quitar-archivo" class="btn btn-outline-danger btn-sm">Quitar</button>
+        </div>
         <div id="err-archivo" class="text-danger pequeno d-none mb-2" role="alert">Elige un archivo o haz una foto del documento.</div>
         <div class="mb-3 mt-3">
           <label class="form-label" for="d-tipo">Tipo</label>
@@ -344,13 +392,29 @@ Pantallas.subirDocumento = () => {
           <input id="d-hasta" type="date" class="form-control" min="2026-12-15">
           <div class="invalid-feedback">Indica hasta cuándo dura la garantía.</div>
         </div>
-        <div class="d-grid"><button class="btn btn-primary">Guardar documento</button></div>
+        <div class="barra-guardar d-grid"><button class="btn btn-primary">Guardar documento</button></div>
       </form>`,
     montar(raiz) {
       const archivo = raiz.querySelector('#archivo');
-      archivo.addEventListener('change', () => {
-        raiz.querySelector('#nombre-archivo').textContent = archivo.files[0] ? archivo.files[0].name : 'PDF, JPG o PNG';
+      const zona = raiz.querySelector('.zona-archivo');
+      const elegido = raiz.querySelector('#archivo-elegido');
+      const mostrar = () => {
+        const a = archivo.files[0];
+        zona.classList.toggle('d-none', !!a);
+        elegido.classList.toggle('d-none', !a);
+        if (!a) return;
+        raiz.querySelector('#archivo-nombre').textContent = a.name;
+        const icono = raiz.querySelector('#archivo-icono');
+        if (a.type.startsWith('image/')) icono.innerHTML = `<img src="${URL.createObjectURL(a)}" alt="Vista previa de la foto" class="mini-archivo">`;
+        else icono.innerHTML = '<i class="bi bi-file-earmark-pdf text-danger fs-2" aria-hidden="true"></i>';
         raiz.querySelector('#err-archivo').classList.add('d-none');
+      };
+      archivo.addEventListener('change', mostrar);
+      raiz.querySelector('#quitar-archivo').addEventListener('click', () => {
+        archivo.value = '';
+        mostrar();
+        UI.aviso('Archivo quitado. Puedes elegir otro.');
+        zona.focus();
       });
       const gar = raiz.querySelector('#d-garantia');
       gar.addEventListener('change', () => {
@@ -404,7 +468,14 @@ Pantallas.equipos = () => {
             <span class="pequeno ${e.aviso ? 'texto-ok' : 'texto-gris'}"><i class="bi ${e.aviso ? 'bi-bell-fill' : 'bi-bell-slash'}"></i> Aviso por email ${e.aviso ? 'activado' : 'desactivado'}</span>
             <button type="button" class="btn btn-outline-primary btn-sm aviso" data-id="${e.id}">${e.aviso ? 'Desactivar' : 'Activar'}<span class="visually-hidden"> aviso de ${e.nombre}</span></button>
           </div>` : ''}
-          <a href="#/solicitudes/nueva?esp=${e.esp}" class="d-inline-block mt-2">Programar revisión<span class="visually-hidden"> de ${e.nombre}</span> ›</a>
+          ${(() => {
+            const rev = e.revisionSol && Store.solicitud(e.revisionSol);
+            if (rev && rev.estado !== 'cancelado' && rev.estado !== 'finalizado') {
+              return `<div class="caja info pequeno mt-2 mb-0"><i class="bi bi-calendar-check" aria-hidden="true"></i> Revisión solicitada · ${ESTADOS[rev.estado].texto}${rev.cita ? ' · ' + rev.cita : ''}</div>
+                <a href="#${enlaceSolicitud(rev)}" class="d-inline-block mt-2">Ver revisión<span class="visually-hidden"> de ${e.nombre}</span> ›</a>`;
+            }
+            return `<a href="#/solicitudes/nueva?esp=${e.esp}&equipo=${e.id}" class="d-inline-block mt-2">Programar revisión<span class="visually-hidden"> de ${e.nombre}</span> ›</a>`;
+          })()}
         </article>`).join('')}
       <div class="d-grid"><a class="btn btn-outline-primary" href="#/mi-vivienda/equipos/nuevo"><i class="bi bi-plus-lg"></i> Añadir equipo o instalación</a></div>
       <p class="pequeno texto-gris mt-3">Te avisaremos 30 días antes de cada revisión por el canal que elijas en tu perfil.</p>`,

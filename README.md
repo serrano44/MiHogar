@@ -22,4 +22,9 @@ Las 45 pantallas del boceto (01–33 con sus variantes b y c).
 Página interna para moderar los tests: `index.html#/demo` (reiniciar, entrar como Marta, terminar la campana para el E3).
 
 ## Simulación
-No hay servidor. Al enviar una solicitud a un único profesional, este «propone» la primera franja elegida a los 4 segundos (`SEGUNDOS_RESPUESTA` en `datos.js`).
+No hay servidor. Todo se guarda en el navegador (`localStorage`, clave `mihogar-v3`).
+- Solicitud **urgente** a un profesional (E1): a los 4 s propone cita con coste orientativo (12).
+- Solicitud **no urgente** a un profesional: a los 4 s envía su presupuesto con fecha propuesta; se acepta en 16 → 17 → 17b.
+- Solicitud a **varios** profesionales (E2): a los 8 s llegan los presupuestos para compararlos (14, 15).
+- Descargar y Compartir generan un PDF real en el propio navegador y abren el menú de compartir del móvil.
+- Las fotos de los locales y de los trabajos anteriores son dibujos simulados, no fotos reales.

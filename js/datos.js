@@ -288,7 +288,7 @@ const ESTADO_INICIAL = {
   sesion: false,
   usuario: {
     nombre: 'Marta Gómez', telefono: '600 000 000', email: 'marta@email.com',
-    vivienda: 'C/ Ejemplo 12, 3.º · Valencia', frecuencia: 'momento',
+    prefijo: '+34', vivienda: 'C/ Ejemplo 12, 3.º · Valencia', frecuencia: 'momento',
     avisoWhatsapp: true, avisoEmail: true
   },
   favoritos: ['limpiezas-turia', 'r-lopez', 'electrohogar'],
@@ -304,20 +304,23 @@ const ESTADO_INICIAL = {
       descripcion: 'Pintar el salón (32 m²) y el pasillo (14 m²), dos manos, pintura plástica blanca lavable.',
       pros: ['pinturas-levante', 'pinta-y-listo', 'juan-perez'], enviadaEl: '8 dic',
       presupuestos: [
-        { id: 'pre-levante', pro: 'pinturas-levante', manoObra: 720, materiales: 300, desplazamiento: 0, plazo: 4, garantia: '1 año', muebles: true, pago: '50 % al empezar y 50 % al finalizar', recibido: '10 dic', estado: 'pendiente' },
-        { id: 'pre-pintaylisto', pro: 'pinta-y-listo', manoObra: 600, materiales: 210, desplazamiento: 0, plazo: 5, garantia: '6 meses', muebles: false, pago: 'Al finalizar el trabajo', recibido: '10 dic', estado: 'pendiente' },
-        { id: 'pre-juan', pro: 'juan-perez', manoObra: 640, materiales: 270, desplazamiento: 0, plazo: 3, garantia: '1 año', muebles: true, pago: 'Al finalizar el trabajo', recibido: '11 dic', estado: 'pendiente' }
+        { id: 'pre-levante', pro: 'pinturas-levante', manoObra: 700, materiales: 300, desplazamiento: 20, plazo: 4, garantia: '1 año', muebles: true, pago: '50 % al empezar y 50 % al finalizar', recibido: '10 dic', estado: 'pendiente' },
+        { id: 'pre-pintaylisto', pro: 'pinta-y-listo', manoObra: 585, materiales: 210, desplazamiento: 15, plazo: 5, garantia: '6 meses', muebles: false, pago: 'Al finalizar el trabajo', recibido: '10 dic', estado: 'pendiente' },
+        { id: 'pre-juan', pro: 'juan-perez', manoObra: 620, materiales: 270, desplazamiento: 20, plazo: 3, garantia: '1 año', muebles: true, pago: 'Al finalizar el trabajo', recibido: '11 dic', estado: 'pendiente' }
       ]
     },
     { id: 'aire-acondicionado', titulo: 'Revisión aire acondicionado', esp: 'climatizacion', estado: 'pendiente', detalle: 'Esperando a 2 profesionales', descripcion: 'Revisión anual y limpieza de filtros del aire acondicionado del salón.', pros: ['clima-levante', 'calderas-turia'], enviadaEl: '12 dic' },
     {
       id: 'campana-extractora', titulo: 'Campana extractora', esp: 'electricidad', estado: 'cita', pros: ['r-lopez'],
       descripcion: 'La campana extractora no enciende.', cita: 'Jueves 17 · 18:00–19:00', detalle: 'Jue 18:00–19:00', coste: 65,
-      enviadaEl: '1 dic', aceptado: { fecha: '3 dic', total: 65 },
+      enviadaEl: '1 dic', aceptado: { fecha: '3 dic', total: 65, pre: 'pre-campana' },
+      presupuestos: [{ id: 'pre-campana', pro: 'r-lopez', conIva: true, manoObra: 38, materiales: 12, desplazamiento: 15, plazo: 1, garantia: '6 meses', muebles: false, pago: 'Al finalizar el trabajo', recibido: '2 dic', estado: 'aceptado' }],
       retraso: 'El técnico llegará 20 min tarde (18:20). Aviso enviado por WhatsApp.'
     },
-    { id: 'persiana-dormitorio', titulo: 'Persiana dormitorio', esp: 'reformas', estado: 'curso', pros: ['reformas-albufera'], descripcion: 'La persiana del dormitorio no sube.', detalle: 'Técnico en casa desde 9:10', cita: 'Hoy · 09:00–11:00', coste: 85, enviadaEl: '9 dic', aceptado: { fecha: '11 dic', total: 85 } },
-    { id: 'revision-caldera-2026', titulo: 'Revisión caldera 2026', esp: 'climatizacion', estado: 'finalizado', pros: ['calderas-turia'], descripcion: 'Revisión anual de la caldera.', detalle: 'Ene 2026 · Valorado con 5 ★', coste: 80, enviadaEl: '5 ene', aceptado: { fecha: '7 ene', total: 80 }, valoracion: { general: 5, puntualidad: 5, calidad: 5, precio: 5, comentario: '' } },
+    { id: 'persiana-dormitorio', titulo: 'Persiana dormitorio', esp: 'reformas', estado: 'curso', pros: ['reformas-albufera'], descripcion: 'La persiana del dormitorio no sube.', detalle: 'Técnico en casa desde 9:10', cita: 'Hoy · 09:00–11:00', coste: 85, enviadaEl: '9 dic', aceptado: { fecha: '11 dic', total: 85, pre: 'pre-persiana' },
+      presupuestos: [{ id: 'pre-persiana', pro: 'reformas-albufera', conIva: true, manoObra: 60, materiales: 25, desplazamiento: 0, plazo: 1, garantia: '1 año', muebles: false, pago: 'Al finalizar el trabajo', recibido: '10 dic', estado: 'aceptado' }] },
+    { id: 'revision-caldera-2026', titulo: 'Revisión caldera 2026', esp: 'climatizacion', estado: 'finalizado', pros: ['calderas-turia'], descripcion: 'Revisión anual de la caldera.', detalle: 'Ene 2026 · Valorado con 5 ★', coste: 80, enviadaEl: '5 ene', aceptado: { fecha: '7 ene', total: 80, pre: 'pre-caldera' },
+      presupuestos: [{ id: 'pre-caldera', pro: 'calderas-turia', conIva: true, manoObra: 65, materiales: 0, desplazamiento: 15, plazo: 1, garantia: '1 año', muebles: false, pago: 'Al finalizar el trabajo', recibido: '6 ene', estado: 'aceptado' }], valoracion: { general: 5, puntualidad: 5, calidad: 5, precio: 5, comentario: '' } },
     { id: 'cerradura-trastero', titulo: 'Cerradura trastero', esp: 'cerrajeria', estado: 'cancelado', pros: ['cerrajeria-centro'], descripcion: 'Cambiar la cerradura del trastero.', detalle: 'Cancelada por ti · sin coste', enviadaEl: '20 nov' }
   ],
   historial: [
@@ -329,7 +332,7 @@ const ESTADO_INICIAL = {
   documentos: [
     { id: 'd-limpieza', tipo: 'Factura', titulo: 'Factura · Limpieza a fondo', fecha: 'Oct 2026', fechaLarga: '12/10/2026', pro: 'Limpiezas Turia', importe: 95, orden: 20261012 },
     { id: 'd-caldera', tipo: 'Certificado de revisión', titulo: 'Certificado de revisión · Caldera', fecha: 'Ene 2026', fechaLarga: '10/01/2026', pro: 'Calderas Turia', importe: 80, equipo: 'caldera', orden: 20260110 },
-    { id: 'd-lavavajillas', tipo: 'Factura + garantía', titulo: 'Factura + garantía · Lavavajillas', fecha: 'Mar 2025', fechaLarga: '14/03/2025', pro: 'ElectroHogar Valencia', importe: 120, equipo: 'lavavajillas', garantiaHasta: '14/03/2028', orden: 20250314 },
+    { id: 'd-lavavajillas', tipo: 'Factura + garantía', titulo: 'Factura + garantía · Lavavajillas', fecha: 'Mar 2025', fechaLarga: '14/03/2025', pro: 'ElectroHogar Valencia', importe: 120, equipo: 'lavavajillas', garantiaHasta: '14/03/2028', garantiaCon: 'sat-bosch', orden: 20250314 },
     { id: 'd-aire', tipo: 'Factura', titulo: 'Factura · Aire acondicionado', fecha: 'Jun 2022', fechaLarga: '20/06/2022', pro: 'Clima Levante', importe: 1450, equipo: 'aire', orden: 20220620 }
   ],
   equipos: [
@@ -424,20 +427,35 @@ const Datos = {
     });
     return mejor;
   },
-  /* Desglose de un presupuesto con IVA del 21 % */
+  /* Desglose de un presupuesto con IVA del 21 %.
+     conIva: los importes ya llevan IVA (tarifas del perfil); si no, el IVA se suma a la base */
   totales(pre) {
-    const base = pre.manoObra + pre.materiales + pre.desplazamiento;
-    const iva = Math.round(base * 21) / 100;
-    return { base, iva, total: Math.round((base + iva) * 100) / 100 };
+    const suma = pre.manoObra + pre.materiales + pre.desplazamiento + (pre.urgencia || 0);
+    if (pre.conIva) {
+      const base = Math.round((suma / 1.21) * 100) / 100;
+      return { base, iva: Math.round((suma - base) * 100) / 100, total: suma };
+    }
+    const iva = Math.round(suma * 21) / 100;
+    return { base: suma, iva, total: Math.round((suma + iva) * 100) / 100 };
   },
-  /* Presupuesto que «envía» un profesional simulado cuando se pide a varios */
-  presupuestoSimulado(proId, n) {
+  /* «3 días» / «1 día» */
+  dias(n) { return `${n} día${n === 1 ? '' : 's'}`; },
+  /* Texto de una franja: «Miércoles 16 · 11:00–13:00» */
+  textoCita(f) {
+    const d = Datos.dia(f.dia);
+    return `${d.id === 'hoy' ? 'Hoy' : d.largo} · ${f.hora}`;
+  },
+  /* Presupuesto que «envía» un profesional simulado.
+     Obras grandes (pintura, reformas): por días. Reparaciones: unas 2 horas, con la fecha propuesta */
+  presupuestoSimulado(proId, n, sol) {
     const p = Datos.profesional(proId);
+    const grande = ['pintura', 'reformas'].includes(sol.esp);
     return {
       id: `pre-${proId}-${n}`, pro: proId,
-      manoObra: (p.precioHora || 20) * 8, materiales: 150, desplazamiento: p.desplazamiento || 0,
-      plazo: 2 + (n % 3), garantia: n % 2 ? '6 meses' : '1 año', muebles: n % 2 === 0,
-      pago: 'Al finalizar el trabajo', recibido: 'hoy', estado: 'pendiente'
+      manoObra: (p.precioHora || 20) * (grande ? 8 : 2), materiales: grande ? 150 : 25, desplazamiento: p.desplazamiento || 15,
+      plazo: grande ? 2 + (n % 3) : 1, garantia: n % 2 ? '6 meses' : '1 año', muebles: grande && n % 2 === 0,
+      pago: 'Al finalizar el trabajo', recibido: 'hoy', estado: 'pendiente',
+      propuesta: sol.franjas && sol.franjas.length ? sol.franjas[n % sol.franjas.length] : null
     };
   },
   /* «2024-05» o «2024-05-20» → «may 2024» */
@@ -455,7 +473,7 @@ const Datos = {
 };
 
 const Store = {
-  clave: 'mihogar-v2',
+  clave: 'mihogar-v3',
   _s: null,
   get() {
     if (!this._s) {
@@ -479,11 +497,13 @@ const Store = {
     const cambiadas = [];
     this.get().solicitudes.forEach(s => {
       if (s.estado === 'enviada' && s.respuestaEn && s.respuestaEn <= ahora) {
-        if (s.pros.length > 1) {
+        if (s.pros.length > 1 || s.flujo === 'presupuesto') {
+          /* Varios profesionales, o uno solo sin urgencia: llega presupuesto para aceptar (14–17) */
           s.estado = 'recibido';
-          s.presupuestos = s.pros.map((id, i) => Datos.presupuestoSimulado(id, i));
-          s.detalle = `${s.pros.length} presupuestos · comparar`;
+          s.presupuestos = s.pros.map((id, i) => Datos.presupuestoSimulado(id, i, s));
+          s.detalle = s.pros.length > 1 ? `${s.pros.length} presupuestos · comparar` : 'Presupuesto recibido · revisar';
         } else {
+          /* Urgente con un profesional (E1): propone cita directamente con coste orientativo (12) */
           s.estado = 'propuesta';
           s.propuesta = s.franjas[0];
         }

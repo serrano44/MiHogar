@@ -4,7 +4,7 @@
 /* A qué pantalla lleva cada solicitud según su estado */
 function enlaceSolicitud(sol) {
   if (sol.estado === 'propuesta') return `/solicitudes/${sol.id}/cita`;
-  if (sol.estado === 'enviada' && sol.pros.length === 1) return `/solicitudes/${sol.id}/cita`;
+  if (sol.estado === 'enviada' && sol.pros.length === 1 && sol.flujo !== 'presupuesto') return `/solicitudes/${sol.id}/cita`;
   if (sol.estado === 'recibido' && sol.presupuestos) return `/solicitudes/${sol.id}/presupuestos`;
   return `/solicitudes/${sol.id}`;
 }
@@ -12,9 +12,10 @@ function enlaceSolicitud(sol) {
 function subtituloSolicitud(sol) {
   const pro = sol.pros && sol.pros.length === 1 ? Datos.profesional(sol.pros[0]) : null;
   switch (sol.estado) {
-    case 'enviada': return sol.pros.length > 1 ? `Enviada ${sol.enviadaEl || ''} · a ${sol.pros.length} profesionales` : `Enviada ${sol.enviadaEl || ''} · ${pro.nombre}`;
+    case 'enviada': return sol.pros.length > 1 ? `Enviada ${sol.enviadaEl || ''} · a ${sol.pros.length} profesionales`
+      : sol.flujo === 'presupuesto' ? `Esperando el presupuesto de ${pro.nombre}` : `Enviada ${sol.enviadaEl || ''} · ${pro.nombre}`;
     case 'propuesta': return `${pro.nombre} propone una cita · revisar`;
-    case 'recibido': return `${sol.presupuestos.length} presupuestos · comparar`;
+    case 'recibido': return sol.presupuestos.length > 1 ? `${sol.presupuestos.length} presupuestos · comparar` : `Presupuesto de ${pro.nombre} · revisar`;
     case 'cita': return `${pro ? pro.nombre + ' · ' : ''}${sol.cita}`;
     default: return sol.detalle || '';
   }
@@ -75,7 +76,7 @@ Pantallas.presupuestos = ({ m }) => {
     html: `
       ${aceptado ? `<div class="caja ok"><i class="bi bi-check-circle-fill texto-ok"></i> Has aceptado el presupuesto de
         <strong>${Datos.profesional(aceptado.pro).nombre}</strong>. <a href="#/solicitudes/${sol.id}">Ver solicitud</a></div>` : ''}
-      <h2>${pres.length} presupuestos recibidos</h2>
+      <h2>${pres.length === 1 ? '1 presupuesto recibido' : `${pres.length} presupuestos recibidos`}</h2>
       ${pres.map(pre => {
         const pro = Datos.profesional(pre.pro);
         const t = Datos.totales(pre);
@@ -88,22 +89,27 @@ Pantallas.presupuestos = ({ m }) => {
             </div>
             <div class="fs-5 fw-bold text-end">${UI.euros(t.total)}</div>
           </div>
-          <div class="pequeno texto-gris mt-1">IVA incl. · Plazo ${pre.plazo} días · Garantía ${pre.garantia}</div>
+          <div class="pequeno texto-gris mt-1">IVA incl. · Plazo ${Datos.dias(pre.plazo)} · Garantía ${pre.garantia}</div>
+          ${pre.propuesta ? `<div class="pequeno mt-1"><i class="bi bi-calendar-event"></i> Propone: ${Datos.textoCita(pre.propuesta)}</div>` : ''}
           <div class="d-flex justify-content-between align-items-center mt-2">
-            <label class="form-check mb-0">
+            ${pres.length > 1 ? `<label class="form-check mb-0">
               <input class="form-check-input comparar" type="checkbox" value="${pre.id}" ${marcados.includes(pre.id) ? 'checked' : ''} ${pre.estado === 'rechazado' ? 'disabled' : ''}>
               <span class="form-check-label">Comparar</span>
-            </label>
+            </label>` : '<span></span>'}
             <a href="#/solicitudes/${sol.id}/presupuestos/${pre.id}" class="fw-semibold">Ver detalle<span class="visually-hidden"> de ${pro.nombre}</span> ›</a>
           </div>
         </article>`;
       }).join('')}
       <a href="#/profesionales/anadir?desde=presupuestos&sol=${sol.id}&esp=${sol.esp}" class="d-inline-block mb-3">+ Añadir presupuesto de un profesional recomendado</a>
-      <div id="err-comparar" class="text-danger pequeno d-none" role="alert">Marca al menos dos presupuestos para compararlos.</div>
-      <div class="d-grid"><a id="btn-comparar" class="btn btn-primary" href="#/solicitudes/${sol.id}/comparar">Comparar seleccionados (${marcados.length})</a></div>
-      <p class="pequeno texto-gris mt-2 text-center">Precios finales con IVA. MiHogar no cobra comisión al cliente.</p>`,
+      <p class="pequeno texto-gris">Precios finales con IVA. MiHogar no cobra comisión al cliente.</p>
+      ${pres.length > 1 ? `
+        <div class="espacio-boton"></div>
+        <div id="err-comparar" class="text-danger pequeno d-none" role="alert">Marca al menos dos presupuestos para compararlos.</div>
+        <div class="d-grid"><a id="btn-comparar" class="btn btn-primary" href="#/solicitudes/${sol.id}/comparar">Comparar seleccionados (${marcados.length})</a></div>`
+        : '<p class="pequeno">Pulsa «Ver detalle» para revisarlo y aceptarlo.</p>'}`,
     montar(raiz) {
       const btn = raiz.querySelector('#btn-comparar');
+      if (!btn) return;
       raiz.querySelectorAll('.comparar').forEach(chk => chk.addEventListener('change', () => {
         const ids = [...raiz.querySelectorAll('.comparar:checked')].map(c => c.value);
         Store.cambiar(st => { st.comparar[sol.id] = ids; });
@@ -169,7 +175,10 @@ Pantallas.comparador = ({ m }) => {
       </div>`,
     montar(raiz) {
       raiz.querySelector('#compartir').addEventListener('click', () => {
-        UI.aviso('Comparación enviada a Javier por WhatsApp y email. Podrá verla sin registrarse.');
+        const texto = `${sol.titulo}: comparación de presupuestos (IVA incl.)\n` +
+          datos.map(d => `• ${d.pro.nombre}: ${UI.euros(d.t.total)} · ${Datos.dias(d.pre.plazo)} · garantía ${d.pre.garantia}`).join('\n') +
+          `\nPuedes verlo sin registrarte: ${location.href}`;
+        UI.compartir({ titulo: 'Presupuestos · ' + sol.titulo, texto });
       });
       const btn = raiz.querySelector('#aceptar');
       if (!btn) return;
@@ -214,33 +223,39 @@ async function aceptarPresupuesto(solId, preId) {
     x.pros = [pre.pro];
     x.coste = t.total;
     x.aceptado = { fecha: '15 dic', total: t.total, pre: preId };
-    x.cita = 'Lunes 21 · 09:00 (inicio del trabajo)';
-    x.detalle = 'Lun 21 · 09:00';
+    x.cita = pre.propuesta ? Datos.textoCita(pre.propuesta) : 'Lunes 21 · 09:00 (inicio del trabajo)';
+    x.detalle = x.cita;
     s.documentos.unshift({
       id: 'd-' + preId, tipo: 'Presupuesto aceptado', titulo: `Presupuesto aceptado · ${x.titulo}`,
       fecha: 'Dic 2026', fechaLarga: '15/12/2026', pro: pro.nombre, importe: t.total, orden: 20261215
     });
   });
-  UI.ir(`/solicitudes/${solId}/presupuestos/${preId}`);
+  UI.ir(`/solicitudes/${solId}/presupuestos/${preId}?aceptado=1`);
   UI.aviso(`Presupuesto de ${pro.nombre} aceptado`, { accion: 'Ver solicitud', href: `/solicitudes/${solId}`, ms: 8000 });
 }
 
-/* 16 · Detalle del presupuesto (con 18 · confirmar rechazo) */
-Pantallas.presupuesto = ({ m }) => {
+/* 16 · Detalle del presupuesto (con 18 · confirmar rechazo) y 17b · presupuesto aceptado.
+   Con ?ver=1 (desde el estado de la solicitud, 19) solo se consulta: sin PDF ni aviso de aceptado */
+Pantallas.presupuesto = ({ m, params }) => {
   const sol = Store.solicitud(m[1]);
   const pre = sol && sol.presupuestos && sol.presupuestos.find(p => p.id === m[2]);
   if (!pre) return UI.pendiente('16', 'Presupuesto no encontrado', '/solicitudes');
   const pro = Datos.profesional(pre.pro);
   const t = Datos.totales(pre);
+  const consulta = params.has('ver');
   const fila = (a, b, fuerte) => `<tr${fuerte ? ' class="fw-bold"' : ''}><td>${a}</td><td>${b}</td></tr>`;
+  const filasDesglose = [
+    ['Mano de obra', pre.manoObra], ['Materiales', pre.materiales], ['Desplazamiento', pre.desplazamiento],
+    ...(pre.urgencia ? [['Urgencia (mismo día)', pre.urgencia]] : [])
+  ];
 
-  const estado = {
-    aceptado: '<div class="caja ok fw-semibold"><i class="bi bi-check-circle-fill texto-ok"></i> Aceptado · guardado por escrito</div>',
+  const aviso = consulta ? '' : {
+    aceptado: '<div class="caja ok fw-semibold" id="aceptado-ok"><i class="bi bi-check-circle-fill texto-ok"></i> Aceptado · guardado por escrito</div>',
     rechazado: '<div class="caja aviso">Has rechazado este presupuesto. Puedes recuperarlo mientras siga vigente (30 días).</div>',
     'no-elegido': '<div class="caja info">Elegiste otro presupuesto para esta solicitud.</div>'
   }[pre.estado] || '';
 
-  const acciones = pre.estado === 'pendiente' ? `
+  const acciones = consulta ? '' : pre.estado === 'pendiente' ? `
       <div class="d-flex gap-2 mt-3">
         <button type="button" id="rechazar" class="btn btn-outline-danger flex-fill">Rechazar…</button>
         <button type="button" id="aceptar" class="btn btn-primary flex-fill">Aceptar…</button>
@@ -251,41 +266,52 @@ Pantallas.presupuesto = ({ m }) => {
 
   return {
     titulo: `Presupuesto · ${pro.nombre}`,
-    volver: `/solicitudes/${sol.id}/presupuestos`,
+    volver: consulta ? `/solicitudes/${sol.id}` : `/solicitudes/${sol.id}/presupuestos`,
     nav: 'solicitudes',
     html: `
-      ${estado}
       <p class="texto-gris pequeno mb-1">${UI.esc(sol.titulo)} · Recibido el ${pre.recibido}</p>
-      <p>${UI.esc(sol.descripcion)}</p>
-      <section class="seccion">
-        <h3>Desglose</h3>
-        <table class="tarifas"><tbody>
-          ${fila('Mano de obra', UI.euros(pre.manoObra))}
-          ${fila('Materiales', UI.euros(pre.materiales))}
-          ${fila('Desplazamiento', UI.euros(pre.desplazamiento))}
-          ${fila('Base imponible', UI.euros(t.base))}
+      <div class="caja gris mt-0">${UI.textoLargo(sol.descripcion || sol.titulo)}</div>
+      ${pre.orientativo ? '<p class="pequeno texto-gris">Coste orientativo aceptado al confirmar la cita urgente. El precio final se confirma en la visita.</p>' : ''}
+      ${pre.propuesta ? `<p class="mb-2"><i class="bi bi-calendar-event"></i> Fecha propuesta: <strong>${Datos.textoCita(pre.propuesta)}</strong></p>` : ''}
+      <section>
+        <h3 class="h6 fw-bold mt-3">Desglose${pre.conIva ? ' <span class="pequeno fw-normal texto-gris">(importes con IVA incluido)</span>' : ''}</h3>
+        <table class="tarifas desglose"><tbody>
+          ${filasDesglose.map(([a, v]) => fila(a, UI.euros(v))).join('')}
+          ${fila('Base imponible', UI.euros(t.base), true)}
           ${fila('IVA (21 %)', UI.euros(t.iva))}
-          ${fila('Total (IVA incl.)', UI.euros(t.total), true)}
         </tbody></table>
+        <div class="total-destacado"><span>Total (IVA incl.)</span><span>${UI.euros(t.total)}</span></div>
       </section>
-      <section class="seccion">
-        <h3>Condiciones</h3>
+      <section class="mt-3">
+        <h3 class="h6 fw-bold">Condiciones</h3>
         <table class="tarifas"><tbody>
-          ${fila('Plazo de ejecución', `${pre.plazo} días laborables`)}
+          ${fila('Plazo de ejecución', `${Datos.dias(pre.plazo)} laborable${pre.plazo === 1 ? '' : 's'}`)}
           ${fila('Pago', pre.pago)}
           ${fila('Garantía', pre.garantia)}
-          ${fila('Retirar y proteger muebles', pre.muebles ? 'Incluido' : 'No incluido')}
+          ${fila('Incluye', pre.muebles ? 'retirar y proteger muebles' : '—')}
           ${fila('Validez', '30 días')}
+          ${fila('Extras', 'solo con tu aprobación por escrito')}
         </tbody></table>
-        <p class="pequeno texto-gris mt-2 mb-0">Extras solo con tu aprobación por escrito.</p>
       </section>
-      <section class="seccion d-flex justify-content-between align-items-center">
-        <span><i class="bi bi-file-earmark-pdf text-danger"></i> Presupuesto por escrito.pdf</span>
+      ${consulta ? '' : `<section class="fila-pdf">
+        <span><i class="bi bi-file-earmark-pdf text-danger" aria-hidden="true"></i> Presupuesto por escrito.pdf</span>
         <button type="button" id="descargar" class="btn btn-outline-primary btn-sm">Descargar</button>
-      </section>
+      </section>`}
+      ${aviso}
       ${acciones}`,
     montar(raiz) {
-      raiz.querySelector('#descargar').addEventListener('click', () => UI.aviso('Descargando «Presupuesto por escrito.pdf»…'));
+      const ok = raiz.querySelector('#aceptado-ok');
+      if (ok && params.has('aceptado')) ok.scrollIntoView({ block: 'center' });
+      const desc = raiz.querySelector('#descargar');
+      if (desc) desc.addEventListener('click', () => {
+        const blob = UI.pdf(`Presupuesto · ${pro.nombre}`, `${sol.titulo} · Recibido el ${pre.recibido}`, [
+          ...filasDesglose.map(([a, v]) => [a, UI.euros(v)]),
+          ['---'], ['Base imponible', UI.euros(t.base)], ['IVA (21 %)', UI.euros(t.iva)], ['Total (IVA incl.)', UI.euros(t.total), true],
+          ['---'], ['Plazo de ejecución', Datos.dias(pre.plazo)], ['Pago', pre.pago], ['Garantía', pre.garantia],
+          ['Validez', '30 días'], ['Estado', { aceptado: 'Aceptado', rechazado: 'Rechazado', 'no-elegido': 'No elegido' }[pre.estado] || 'Pendiente de respuesta']
+        ], 'Documento generado por MiHogar. Extras solo con tu aprobación por escrito.');
+        UI.descargar(blob, `Presupuesto ${pro.nombre}.pdf`);
+      });
       const a = raiz.querySelector('#aceptar');
       if (a) a.addEventListener('click', () => aceptarPresupuesto(sol.id, pre.id));
       const rec = raiz.querySelector('#recuperar');

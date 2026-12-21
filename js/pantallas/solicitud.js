@@ -8,11 +8,11 @@ function nuevoBorrador(pro, urgente) {
     descripcion: '',
     urgente: !!urgente,
     fotos: 0,
+    fotosPrev: [],
     pros: p ? [p.id] : [],
     dia: urgente ? 'hoy' : 'mie',
     franjas: [],
     recibe: 'marta',
-    otroContacto: '',
     origen: p ? `/profesionales/${p.id}${urgente ? '?hoy=1' : ''}` : '/'
   };
 }
@@ -29,8 +29,33 @@ function textoFranja(f) {
 }
 
 function textoRecibe(b) {
-  if (b.recibe === 'otro') return UI.esc(b.otroContacto);
   return Datos.contacto(b.recibe).corto;
+}
+
+/* Urgente si se marcó el interruptor o se eligió una franja de hoy */
+function esUrgente(b) {
+  return !!b.urgente || b.franjas.some(f => f.dia === 'hoy');
+}
+
+/* Reduce una foto a una miniatura ligera para poder guardarla en el navegador */
+function miniatura(archivo) {
+  return new Promise(resolver => {
+    const lector = new FileReader();
+    lector.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const lado = 240, k = Math.min(1, lado / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        resolver(c.toDataURL('image/jpeg', 0.7));
+      };
+      img.onerror = () => resolver(null);
+      img.src = lector.result;
+    };
+    lector.onerror = () => resolver(null);
+    lector.readAsDataURL(archivo);
+  });
 }
 
 /* Coste orientativo de 1 h de trabajo con el primer profesional elegido */
@@ -53,9 +78,16 @@ Pantallas.solicitudNueva = ({ params }) => {
       b.esp = params.get('esp');
       if (params.has('varios')) b.pros = Datos.delEsp(b.esp, true).map(p => p.id);
     }
+    /* Revisión programada desde Equipos (28): queda ligada al equipo */
+    if (params.get('equipo')) {
+      const eq = Datos.equipo(params.get('equipo'));
+      b.equipo = params.get('equipo');
+      b.descripcion = eq ? `Revisión periódica: ${eq.nombre} ${eq.marca}`.trim() : '';
+      b.origen = '/mi-vivienda/equipos';
+    }
     Store.cambiar(s => { s.borrador = b; });
     /* Quita ?pro=… de la dirección para que al repintar no se cree otro borrador */
-    history.replaceState(null, '', '#/solicitudes/nueva');
+    App.reemplazar('/solicitudes/nueva');
   }
   const b = Store.get().borrador;
   const pros = b.esp ? Datos.delEsp(b.esp, true) : [];
@@ -83,15 +115,23 @@ Pantallas.solicitudNueva = ({ params }) => {
             placeholder="Por ejemplo: fuga de agua bajo el fregadero de la cocina">${UI.esc(b.descripcion)}</textarea>
           <div class="invalid-feedback">Cuéntanos brevemente qué ocurre.</div>
         </div>
-        <div class="form-check form-switch mb-3">
-          <input class="form-check-input" type="checkbox" role="switch" id="s-urg" ${b.urgente ? 'checked' : ''}>
-          <label class="form-check-label" for="s-urg">Es urgente: priorizar profesionales con hueco hoy</label>
+        <div class="fila-interruptor mb-3">
+          <label class="fw-semibold" for="s-urg">Es urgente: priorizar profesionales con hueco hoy</label>
+          <div class="form-check form-switch m-0">
+            <input class="form-check-input" type="checkbox" role="switch" id="s-urg" ${b.urgente ? 'checked' : ''}>
+          </div>
         </div>
         <div class="mb-3">
           <span class="form-label d-block">Fotos (opcional)</span>
-          <label class="btn btn-outline-primary btn-sm" for="s-fotos"><i class="bi bi-plus-lg"></i> Añadir</label>
+          <div class="fotos">
+            ${(b.fotosPrev || []).map((src, i) => `
+              <div class="foto-mini">
+                <img src="${src}" alt="Foto ${i + 1} adjunta">
+                <button type="button" class="quitar-foto" data-i="${i}" aria-label="Quitar la foto ${i + 1}"><i class="bi bi-x-lg"></i></button>
+              </div>`).join('')}
+            <label class="foto-anadir" for="s-fotos"><i class="bi bi-plus-lg" aria-hidden="true"></i>Añadir</label>
+          </div>
           <input id="s-fotos" type="file" accept="image/*" multiple class="visually-hidden">
-          <span id="n-fotos" class="ms-2 pequeno">${b.fotos ? `${b.fotos} foto${b.fotos > 1 ? 's' : ''} adjunta${b.fotos > 1 ? 's' : ''}` : ''}</span>
         </div>
         <fieldset class="mb-3">
           <legend class="form-label fs-6">Enviar a <span class="obligatorio">*</span></legend>
@@ -123,11 +163,24 @@ Pantallas.solicitudNueva = ({ params }) => {
         App.pintar();
       });
       raiz.querySelector('#s-urg').addEventListener('change', () => { guardarCampos(); App.pintar(); });
-      raiz.querySelector('#s-fotos').addEventListener('change', e => {
-        const n = e.target.files.length;
-        Store.cambiar(s => { s.borrador.fotos = n; });
-        raiz.querySelector('#n-fotos').textContent = n ? `${n} foto${n > 1 ? 's' : ''} adjunta${n > 1 ? 's' : ''}` : '';
+      raiz.querySelector('#s-fotos').addEventListener('change', async e => {
+        guardarCampos();
+        const nuevas = (await Promise.all([...e.target.files].map(miniatura))).filter(Boolean);
+        Store.cambiar(s => {
+          s.borrador.fotosPrev = [...(s.borrador.fotosPrev || []), ...nuevas].slice(0, 6);
+          s.borrador.fotos = s.borrador.fotosPrev.length;
+        });
+        App.pintar({ mantenerScroll: true });
       });
+      raiz.querySelectorAll('.quitar-foto').forEach(btn => btn.addEventListener('click', () => {
+        guardarCampos();
+        Store.cambiar(s => {
+          s.borrador.fotosPrev.splice(+btn.dataset.i, 1);
+          s.borrador.fotos = s.borrador.fotosPrev.length;
+        });
+        UI.aviso('Foto quitada.');
+        App.pintar({ mantenerScroll: true });
+      }));
       f.addEventListener('submit', e => {
         e.preventDefault();
         guardarCampos();
@@ -189,13 +242,8 @@ Pantallas.solicitudHorario = () => {
       <label class="visually-hidden" for="recibe">Quién recibirá al profesional</label>
       <select id="recibe" class="form-select">
         ${CONTACTOS.map(c => `<option value="${c.id}" ${b.recibe === c.id ? 'selected' : ''}>${c.texto}</option>`).join('')}
-        <option value="otro" ${b.recibe === 'otro' ? 'selected' : ''}>Otra persona…</option>
       </select>
-      <div id="zona-otro" class="${b.recibe === 'otro' ? '' : 'd-none'} mt-2">
-        <label class="form-label" for="otro">Nombre y teléfono</label>
-        <input id="otro" class="form-control" value="${UI.esc(b.otroContacto)}" placeholder="Por ejemplo: Lola (vecina) · 600 999 888">
-      </div>
-      <p class="pequeno texto-gris mt-2"><i class="bi bi-lock"></i> Tu dirección solo se comparte al confirmar la cita.</p>
+      <div class="caja info pequeno"><i class="bi bi-lock-fill" aria-hidden="true"></i> Tu dirección solo se comparte al confirmar la cita.</div>
       <div class="d-grid mt-3"><button type="button" id="siguiente" class="btn btn-primary">Siguiente: revisar y enviar</button></div>`,
     montar(raiz) {
       raiz.querySelectorAll('.dia').forEach(btn => btn.addEventListener('click', () => {
@@ -215,19 +263,12 @@ Pantallas.solicitudHorario = () => {
       const recibe = raiz.querySelector('#recibe');
       recibe.addEventListener('change', () => {
         Store.cambiar(s => { s.borrador.recibe = recibe.value; });
-        raiz.querySelector('#zona-otro').classList.toggle('d-none', recibe.value !== 'otro');
       });
-      raiz.querySelector('#otro').addEventListener('input', e => Store.cambiar(s => { s.borrador.otroContacto = e.target.value; }));
       raiz.querySelector('#siguiente').addEventListener('click', () => {
         const bb = Store.get().borrador;
         if (!bb.franjas.length) {
           raiz.querySelector('#err-franja').classList.remove('d-none');
           raiz.querySelector('#err-franja').scrollIntoView({ block: 'center' });
-          return;
-        }
-        if (bb.recibe === 'otro' && !bb.otroContacto.trim()) {
-          raiz.querySelector('#otro').classList.add('is-invalid');
-          raiz.querySelector('#otro').focus();
           return;
         }
         UI.ir('/solicitudes/nueva/revisar');
@@ -263,9 +304,11 @@ Pantallas.solicitudRevisar = () => {
       ${fila('Recibe al profesional', textoRecibe(b), '/solicitudes/nueva/horario')}
       ${fila('Avisos', 'WhatsApp y email', '/perfil/datos')}
       <div class="caja info">
-        ${pros.length === 1
-          ? `<strong>Coste orientativo:</strong> ${coste.texto}. El precio final llegará en el presupuesto.`
-          : 'Cada profesional te enviará su presupuesto desglosado para que puedas compararlos.'}
+        ${pros.length > 1
+          ? 'Cada profesional te enviará su presupuesto desglosado para que puedas compararlos.'
+          : esUrgente(b)
+            ? `<strong>Coste orientativo:</strong> ${coste.texto}. Al ser urgente, el profesional te propondrá la cita directamente y el precio final llegará en el presupuesto.`
+            : `<strong>Coste orientativo:</strong> ${coste.texto}. ${pros[0].nombre} te enviará un presupuesto desglosado para que lo aceptes antes de la cita.`}
         <br>Sin comisión para ti.
       </div>
       <div class="d-grid"><button type="button" id="enviar" class="btn btn-primary">Confirmar y enviar solicitud</button></div>
@@ -283,12 +326,17 @@ Pantallas.solicitudRevisar = () => {
             pros: bb.pros,
             franjas: bb.franjas,
             recibe: textoRecibe(bb),
-            urgente: bb.franjas.some(f => f.dia === 'hoy'),
+            urgente: esUrgente(bb),
+            flujo: bb.pros.length > 1 ? 'varios' : esUrgente(bb) ? 'urgente' : 'presupuesto',
+            equipo: bb.equipo || null,
+            fotos: bb.fotos || 0,
             coste: costeOrientativo(bb).total,
             estado: 'enviada',
             enviadaEl: 'hoy ' + new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }),
             respuestaEn: Date.now() + SEGUNDOS_RESPUESTA * 1000 * (bb.pros.length > 1 ? 2 : 1)
           });
+          /* Si es la revisión de un equipo, queda anotada en Equipos (28) */
+          if (bb.equipo) { const eq = s.equipos.find(x => x.id === bb.equipo); if (eq) eq.revisionSol = id; }
           s.borrador = null;
         });
         UI.ir(`/solicitudes/nueva/enviada?id=${id}`);
@@ -303,6 +351,13 @@ Pantallas.solicitudEnviada = ({ params }) => {
   if (!sol) return Pantallas.inicio();
   const pros = sol.pros.map(Datos.profesional);
   const quien = pros.length === 1 ? pros[0].nombre : 'Los profesionales';
+  const urgente = sol.flujo === 'urgente';
+  const queEspera = urgente ? 'confirme una de tus franjas' : pros.length === 1 ? 'te envíe su presupuesto' : 'respondan con sus presupuestos';
+  const pasos = urgente
+    ? [`${quien} confirma una de tus franjas o te propone otra hora.`, 'Te llega el aviso por WhatsApp y email.', 'Aceptas la cita desde Solicitudes.']
+    : pros.length === 1
+      ? [`${quien} te envía su presupuesto con una de tus franjas.`, 'Te llega el aviso por WhatsApp y email.', 'Lo revisas y, si te encaja, lo aceptas y queda la cita.']
+      : ['Cada profesional te envía su presupuesto.', 'Te llega el aviso por WhatsApp y email.', 'Comparas los presupuestos y eliges uno.'];
   return {
     titulo: 'Nueva solicitud',
     nav: 'buscar',
@@ -310,7 +365,7 @@ Pantallas.solicitudEnviada = ({ params }) => {
       <div class="exito">
         <div class="circulo"><i class="bi bi-check-lg" aria-hidden="true"></i></div>
         <h2 class="h4 fw-bold">¡Solicitud enviada!</h2>
-        <p>${quien} ya la ha${pros.length === 1 ? '' : 'n'} recibido. Te avisaremos en cuanto ${pros.length === 1 ? 'confirme' : 'respondan'} una de tus franjas.</p>
+        <p>${quien} ya la ha${pros.length === 1 ? '' : 'n'} recibido. Te avisaremos en cuanto ${queEspera}.</p>
       </div>
       <div class="tarjeta">
         <div class="d-flex justify-content-between"><strong>Resumen de tu solicitud</strong>${UI.estadoSolicitud('enviada')}</div>
@@ -320,13 +375,11 @@ Pantallas.solicitudEnviada = ({ params }) => {
       </div>
       <h2>¿Qué pasa ahora?</h2>
       <ol class="pasos-siguientes">
-        <li>${quien} confirma una de tus franjas o te propone otra hora.</li>
-        <li>Te llega el aviso por WhatsApp y email.</li>
-        <li>${pros.length === 1 ? 'Aceptas la cita desde Solicitudes.' : 'Comparas los presupuestos y eliges uno.'}</li>
+        ${pasos.map(t => `<li>${t}</li>`).join('')}
       </ol>
-      <p class="pequeno texto-gris">Cancelación gratis hasta 24 h antes o si el técnico se retrasa.</p>
+      <div class="caja info pequeno">Cancelación gratis hasta 24 h antes o si el técnico se retrasa.</div>
       <div class="d-grid gap-2">
-        <a class="btn btn-primary" href="#/solicitudes/${sol.id}${pros.length === 1 ? '/cita' : ''}">Ver mi solicitud</a>
+        <a class="btn btn-primary" href="#/solicitudes/${sol.id}${urgente ? '/cita' : ''}">Ver mi solicitud</a>
         <a class="btn btn-outline-primary" href="#/">Volver a Inicio</a>
       </div>`
   };
@@ -383,11 +436,11 @@ Pantallas.citaPropuesta = ({ m }) => {
       <div class="fila-resumen"><div><div class="etq">Recibe</div>${sol.recibe}</div></div>
       <div class="fila-resumen"><div><div class="etq">Coste orientativo</div>${sol.garantia ? 'Sin coste: reparación en garantía' : `${UI.euros(sol.coste)} (IVA incl.) · 1 h de trabajo${sol.urgente ? ' con urgencia' : ''}`}</div></div>
       <div class="d-grid gap-2 mt-3">
-        <button type="button" id="confirmar" class="btn btn-primary">Confirmar cita</button>
         <div class="d-flex gap-2">
           <button type="button" id="otra" class="btn btn-outline-primary flex-fill">Proponer otra hora</button>
           <button type="button" id="rechazar" class="btn btn-outline-danger flex-fill">Rechazar…</button>
         </div>
+        <button type="button" id="confirmar" class="btn btn-primary">Confirmar cita</button>
       </div>
       <p class="pequeno texto-gris mt-2 text-center">Te avisaremos por WhatsApp y email al confirmar.</p>`,
     montar(raiz) {
@@ -397,6 +450,16 @@ Pantallas.citaPropuesta = ({ m }) => {
           x.estado = 'cita';
           x.cita = textoCita;
           x.detalle = textoCita;
+          /* El coste orientativo aceptado queda como presupuesto consultable desde el estado (19) */
+          if (!x.garantia) {
+            const preId = 'pre-' + x.id;
+            x.presupuestos = [{
+              id: preId, pro: pro.id, conIva: true, orientativo: true,
+              manoObra: pro.precioHora, materiales: 0, desplazamiento: pro.desplazamiento, urgencia: x.urgente ? pro.urgencia : 0,
+              plazo: 1, garantia: '6 meses', muebles: false, pago: 'Al finalizar el trabajo', recibido: 'hoy', estado: 'aceptado'
+            }];
+            x.aceptado = { fecha: 'hoy', total: Datos.totales(x.presupuestos[0]).total, pre: preId };
+          }
         });
         UI.aviso(`Cita confirmada: ${textoCita}. Te avisaremos por WhatsApp y email.`);
         UI.ir('/');
@@ -407,9 +470,13 @@ Pantallas.citaPropuesta = ({ m }) => {
         const elegida = await UI.confirmar({
           titulo: 'Proponer otra hora',
           texto: `<p>Elige la franja que prefieres. ${pro.nombre} tendrá que confirmarla.</p>
-            ${opciones.map((o, i) => `<label class="opcion-check"><input type="radio" name="otra" value="${i}" ${i === 0 ? 'checked' : ''}><span>${textoFranja(o)}</span></label>`).join('')}`,
+            ${opciones.map((o, i) => `<label class="opcion-check"><input type="radio" name="otra" value="${i}"><span>${textoFranja(o)}</span></label>`).join('')}
+            <div class="text-danger pequeno d-none err-eleccion" role="alert">Elige una franja.</div>`,
           si: 'Enviar propuesta',
-          alAbrir: { valor: el => opciones[+el.querySelector('input[name=otra]:checked').value] }
+          alAbrir: {
+            validar: el => { const ok = !!el.querySelector('input[name=otra]:checked'); el.querySelector('.err-eleccion').classList.toggle('d-none', ok); return ok; },
+            valor: el => opciones[+el.querySelector('input[name=otra]:checked').value]
+          }
         });
         if (!elegida) return;
         Store.cambiar(s => {

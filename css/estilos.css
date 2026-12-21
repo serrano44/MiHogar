@@ -356,3 +356,90 @@ a.chip { text-decoration: none; display: inline-flex; align-items: center; gap: 
 .borde-azul { border-color: var(--mh-azul); border-width: 2px; }
 .accordion-button:not(.collapsed) { background: var(--mh-azul-claro); color: #212529; }
 details summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+
+/* ===== Correcciones del repaso interno ===== */
+
+/* Los textos escritos por el usuario se parten en varias líneas aunque no tengan espacios */
+.contenido, .modal-body, .aviso-breve { overflow-wrap: anywhere; }
+.texto-usuario { overflow-wrap: anywhere; white-space: pre-line; }
+.recortado { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.ver-todo { vertical-align: baseline; }
+
+.caja.gris { background: #f1f3f5; }
+
+/* 09 · interruptor de urgencia a la derecha, como en el boceto */
+.fila-interruptor {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  border: 1px solid #c9ced4; border-radius: 10px; padding: 10px 12px;
+}
+.fila-interruptor .form-check-input { width: 3rem; height: 1.6rem; margin: 0; cursor: pointer; }
+
+/* 09 · miniaturas de las fotos adjuntas */
+.fotos { display: flex; flex-wrap: wrap; gap: 8px; }
+.foto-mini { position: relative; width: 84px; height: 84px; }
+.foto-mini img { width: 100%; height: 100%; object-fit: cover; border-radius: 10px; border: 1px solid #c9ced4; }
+.quitar-foto {
+  position: absolute; top: -8px; right: -8px; width: 28px; height: 28px; border-radius: 50%;
+  border: 0; background: var(--mh-rojo); color: #fff; font-size: .8rem; display: flex; align-items: center; justify-content: center;
+}
+.foto-anadir {
+  width: 84px; height: 84px; border: 2px dashed var(--mh-azul); border-radius: 10px; color: var(--mh-azul);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: 600; font-size: .85rem; cursor: pointer;
+}
+
+/* 04 / 05 · foto del local y trabajos anteriores */
+.foto-local { flex: 0 0 auto; border-radius: 12px; }
+.trabajos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.foto-trabajo { margin: 0; text-align: center; }
+.foto-trabajo-img {
+  aspect-ratio: 1; border-radius: 10px; display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--c) 18%, #fff), color-mix(in srgb, var(--c) 40%, #fff));
+  color: var(--c); font-size: 1.6rem; border: 1px solid #d5d9dd;
+}
+.foto-trabajo figcaption { font-size: .75rem; color: var(--mh-gris); margin-top: 2px; }
+
+/* 14 · espacio entre el texto y el botón de comparar, como en el boceto */
+.espacio-boton { height: 48px; }
+
+/* 16 / 17b · total destacado y fila del PDF */
+.desglose tr td { border-bottom: 1px solid #e3e6e9; padding: 6px 0; }
+.total-destacado {
+  display: flex; justify-content: space-between; align-items: center; margin-top: 8px;
+  background: var(--mh-azul-claro); border-radius: 10px; padding: 12px 14px; font-weight: 700;
+}
+.total-destacado span:last-child { color: var(--mh-azul); font-size: 1.25rem; }
+.fila-pdf {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  border: 1px solid #c9ced4; border-radius: 10px; padding: 10px 12px; margin-top: 14px;
+}
+
+/* 19 · «Ver presupuesto ›» dentro de la tarjeta */
+.ver-pre { white-space: nowrap; font-weight: 600; font-size: .9rem; }
+
+/* 22 · tipos de documento dentro de la tarjeta (ya no son botones) */
+.etiqueta-doc {
+  display: inline-flex; align-items: center; gap: 4px; margin: 2px 0; padding: 3px 8px;
+  border-radius: 8px; background: #eef1f4; color: #333; font-size: .82rem; font-weight: 600;
+}
+
+/* 23 · vista previa del documento */
+button.vista-previa { width: 100%; height: auto; padding: 14px; background: #f1f3f5; cursor: zoom-in; display: block; }
+.hoja {
+  background: #fff; border-radius: 4px; box-shadow: 0 2px 8px rgba(0, 0, 0, .15);
+  padding: 0 0 12px; text-align: left; color: #212529; font-size: .78rem; max-width: 300px; margin: 0 auto; overflow: hidden;
+}
+.hoja-cab { background: var(--mh-azul); color: #fff; font-weight: 800; padding: 6px 12px; font-size: .85rem; }
+.hoja-titulo { font-weight: 700; font-size: .95rem; padding: 8px 12px 0; }
+.hoja-sub { color: var(--mh-gris); padding: 0 12px 6px; border-bottom: 1px solid #e3e6e9; }
+.hoja-fila { display: flex; justify-content: space-between; gap: 8px; padding: 4px 12px; }
+
+/* 24 · profesional fijo */
+.campo-fijo { border: 1px solid #c9ced4; border-radius: 10px; background: #f6f7f9; padding: 10px 12px; font-weight: 600; }
+
+/* 27 · archivo elegido y botón de guardar abajo, junto a la barra de navegación */
+.archivo-elegido {
+  display: flex; align-items: center; gap: 12px; border: 1px solid var(--mh-azul); border-radius: 12px;
+  background: var(--mh-azul-claro); padding: 10px 12px;
+}
+.mini-archivo { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; }
+.barra-guardar { position: sticky; bottom: 70px; background: #fff; padding: 10px 0 6px; margin-top: 24px; }

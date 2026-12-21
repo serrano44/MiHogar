@@ -21,12 +21,13 @@ Pantallas.inicio = () => {
     let texto = UI.esc(c.detalle || '');
     if (c.estado === 'propuesta') { enlace = `/solicitudes/${c.id}/cita`; texto = 'Cita propuesta · revisar y confirmar'; }
     if (c.estado === 'enviada') {
-      enlace = c.pros.length === 1 ? `/solicitudes/${c.id}/cita` : `/solicitudes/${c.id}`;
-      texto = c.pros.length === 1 ? 'Esperando respuesta del profesional' : `Esperando presupuestos de ${c.pros.length} profesionales`;
+      enlace = enlaceSolicitud(c);
+      texto = c.pros.length > 1 ? `Esperando presupuestos de ${c.pros.length} profesionales`
+        : c.flujo === 'presupuesto' ? 'Esperando su presupuesto' : 'Esperando respuesta del profesional';
     }
     if (c.estado === 'recibido') {
       enlace = `/solicitudes/${c.id}/presupuestos`;
-      texto = `${c.presupuestos.length} presupuestos recibidos`;
+      texto = c.presupuestos.length > 1 ? `${c.presupuestos.length} presupuestos recibidos` : 'Presupuesto recibido · revisar y aceptar';
     }
     return `<a class="tarjeta" href="#${enlace}">
       <div class="tarjeta-titulo">${UI.esc(c.titulo)}</div>

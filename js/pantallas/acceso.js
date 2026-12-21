@@ -5,8 +5,22 @@ window.Pantallas = Pantallas;
 /* Contraseña de demostración (ya viene escrita en el campo) */
 const CLAVE_DEMO = 'mihogar1';
 
-Pantallas.acceso = ({ params }) => {
-  const error = params.has('error');
+/* Resumen sencillo de la contraseña para no guardarla tal cual (es una demostración) */
+function huella(t) {
+  let h = 5381;
+  for (const c of t) h = ((h << 5) + h + c.charCodeAt(0)) | 0;
+  return String(h);
+}
+
+/* ¿Coincide lo escrito con el email o el teléfono de la cuenta? */
+function esUsuario(texto) {
+  const u = Store.get().usuario;
+  const t = texto.trim().toLowerCase();
+  const cifras = t.replace(/[\s+]/g, '').replace(/^34(?=\d{9}$)/, '');
+  return t === u.email.toLowerCase() || (cifras.length >= 9 && cifras === u.telefono.replace(/\D/g, ''));
+}
+
+Pantallas.acceso = () => {
   return {
     nav: false,
     tituloDoc: 'Acceso',
@@ -17,17 +31,16 @@ Pantallas.acceso = ({ params }) => {
     html: `
       <h1 class="visually-hidden">Acceso a MiHogar</h1>
       <form id="f-acceso" novalidate>
-        ${error ? `<div class="alert alert-danger d-flex gap-2" role="alert">
-          <i class="bi bi-x-circle-fill"></i><span>Contraseña incorrecta. Revísala o recupérala.</span></div>` : ''}
+        <div id="error-acceso" class="alert alert-danger d-flex gap-2 d-none" role="alert">
+          <i class="bi bi-x-circle-fill"></i><span id="texto-error"></span></div>
         <div class="mb-3">
           <label class="form-label" for="usuario">Email o teléfono</label>
-          <input id="usuario" class="form-control" autocomplete="username" value="marta@email.com" required>
+          <input id="usuario" class="form-control" autocomplete="username" value="${UI.esc(Store.get().usuario.email)}" required>
         </div>
         <div class="mb-1">
           <label class="form-label" for="clave">Contraseña</label>
           <div class="input-group">
-            <input id="clave" type="password" class="form-control ${error ? 'is-invalid' : ''}"
-              autocomplete="current-password" value="${error ? '' : CLAVE_DEMO}" aria-describedby="${error ? 'err-clave' : ''}">
+            <input id="clave" type="password" class="form-control" autocomplete="current-password" value="${CLAVE_DEMO}">
             <button type="button" class="btn btn-outline-secondary" id="ver-clave" aria-controls="clave">Mostrar</button>
           </div>
         </div>
@@ -38,9 +51,10 @@ Pantallas.acceso = ({ params }) => {
         </div>
         <div class="separador">o</div>
         <div class="d-grid"><button type="button" id="invitado" class="btn btn-outline-primary">Entrar sin registrarme</button></div>
-        <p class="pequeno texto-gris mt-2">Podrás buscar y ver profesionales y servicios. Te pediremos cuenta solo al pedir un presupuesto.</p>
+        <p class="pequeno texto-gris mt-2 text-center">Podrás buscar y ver profesionales y servicios. Te pediremos cuenta solo al pedir un presupuesto.</p>
       </form>`,
     montar(raiz) {
+      const usuario = raiz.querySelector('#usuario');
       const clave = raiz.querySelector('#clave');
       raiz.querySelector('#ver-clave').addEventListener('click', e => {
         const ver = clave.type === 'password';
@@ -55,16 +69,24 @@ Pantallas.acceso = ({ params }) => {
         Store.cambiar(s => { s.sesion = false; });
         UI.ir('/');
       });
+      /* 01b · Se comprueban usuario y contraseña. Lo escrito se mantiene para poder corregirlo */
+      const mostrarError = (texto, campo) => {
+        raiz.querySelector('#texto-error').textContent = texto;
+        raiz.querySelector('#error-acceso').classList.remove('d-none');
+        usuario.classList.toggle('is-invalid', campo === usuario);
+        clave.classList.toggle('is-invalid', campo === clave);
+        campo.focus();
+      };
       raiz.querySelector('#f-acceso').addEventListener('submit', e => {
         e.preventDefault();
-        if (clave.value === CLAVE_DEMO) {
-          Store.cambiar(s => { s.sesion = true; });
-          UI.ir('/');
-        } else {
-          UI.ir('/acceso?error=1');
-        }
+        const u = Store.get().usuario;
+        if (!usuario.value.trim()) { mostrarError('Escribe tu email o tu teléfono.', usuario); return; }
+        if (!esUsuario(usuario.value)) { mostrarError('No hay ninguna cuenta con ese email o teléfono. Revísalo o crea una cuenta.', usuario); return; }
+        const valida = clave.value === CLAVE_DEMO || (u.clave && huella(clave.value) === u.clave);
+        if (!valida) { mostrarError('Contraseña incorrecta. Revísala o recupérala.', clave); return; }
+        Store.cambiar(s => { s.sesion = true; });
+        UI.ir('/');
       });
-      if (error) clave.focus();
     }
   };
 };
@@ -76,8 +98,7 @@ Pantallas.registro = ({ params }) => {
     volver: desdeSolicitud ? '/solicitudes/nueva' : '/acceso',
     nav: false,
     html: `
-      <p>Solo te pedimos lo necesario para avisarte.
-        ${desdeSolicitud ? '<strong>Lo que ya has escrito se guarda</strong> y la solicitud seguirá al crear la cuenta.' : ''}</p>
+      <div class="caja info pequeno mt-0">Solo te pedimos lo necesario para avisarte. Si vienes de «Pedir presupuesto», lo que ya has escrito se guarda y la solicitud se enviará al crear la cuenta.</div>
       <form id="f-registro" novalidate>
         <div class="mb-3">
           <div class="fila-etiqueta"><label class="form-label" for="r-nombre">Nombre <span class="obligatorio">*</span></label><span class="nota-obligatorio">* Campo obligatorio</span></div>
@@ -90,9 +111,7 @@ Pantallas.registro = ({ params }) => {
           <div class="invalid-feedback">Escribe un email válido, por ejemplo nombre@email.com.</div>
         </div>
         <div class="mb-3">
-          <label class="form-label" for="r-tel">Teléfono móvil <span class="obligatorio">*</span></label>
-          <input id="r-tel" type="tel" inputmode="tel" class="form-control" autocomplete="tel" required pattern="[0-9 ]{9,}">
-          <div class="invalid-feedback">Escribe un móvil de 9 cifras.</div>
+          ${UI.campoTelefono({ id: 'r-tel', etiqueta: 'Teléfono móvil' })}
         </div>
         <div class="mb-3">
           <label class="form-label" for="r-clave">Contraseña <span class="obligatorio">*</span></label>
@@ -116,14 +135,25 @@ Pantallas.registro = ({ params }) => {
         UI.aviso('Usamos tus datos solo para gestionar tus servicios y avisos.');
       });
       const f = raiz.querySelector('#f-registro');
+      const tel = () => UI.validarTelefono(raiz, 'r-tel');
+      raiz.querySelector('#r-tel').addEventListener('input', tel);
+      raiz.querySelector('#r-tel-pref').addEventListener('change', tel);
       f.addEventListener('submit', e => {
         e.preventDefault();
+        tel();
         f.classList.add('was-validated');
         if (!f.checkValidity()) {
           f.querySelector(':invalid').focus();
           return;
         }
-        Store.cambiar(s => { s.sesion = true; });
+        Store.cambiar(s => {
+          s.sesion = true;
+          s.usuario.nombre = raiz.querySelector('#r-nombre').value.trim();
+          s.usuario.email = raiz.querySelector('#r-email').value.trim();
+          s.usuario.prefijo = raiz.querySelector('#r-tel-pref').value;
+          s.usuario.telefono = UI.formatoTelefono(raiz.querySelector('#r-tel').value);
+          s.usuario.clave = huella(raiz.querySelector('#r-clave').value);
+        });
         if (desdeSolicitud) {
           UI.aviso('Cuenta creada. Seguimos con tu solicitud.');
           UI.ir('/solicitudes/nueva/horario');

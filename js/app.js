@@ -66,7 +66,7 @@ const App = {
     if (p.cabecera !== undefined) return p.cabecera;
     if (!p.titulo) return '';
     return `<header class="cabecera">
-      ${p.volver ? `<a class="btn-icono d-flex align-items-center justify-content-center" href="#${p.volver}" aria-label="Volver"><i class="bi bi-chevron-left"></i></a>` : ''}
+      ${p.volver ? `<a class="btn-icono d-flex align-items-center justify-content-center" id="btn-volver" href="#${p.volver}" aria-label="Volver"><i class="bi bi-chevron-left"></i></a>` : ''}
       <h1 tabindex="-1">${p.titulo}</h1>
       ${p.accionCabecera || ''}
     </header>`;
@@ -117,6 +117,12 @@ const App = {
     document.title = `${pantalla.tituloDoc || pantalla.titulo || 'MiHogar'} · MiHogar`;
     if (pantalla.montar) pantalla.montar(raiz);
 
+    /* Volver: a la pantalla anterior por la que se ha pasado; si no hay, a la de la jerarquía */
+    const volver = raiz.querySelector('#btn-volver');
+    if (volver) volver.addEventListener('click', e => {
+      if (App.pila.length > 1) { e.preventDefault(); history.back(); }
+    });
+
     if (opciones.mantenerScroll) {
       window.scrollTo(0, scroll);
     } else {
@@ -140,7 +146,7 @@ const App = {
       }
       if (ruta !== destino) {
         const texto = sol.estado === 'recibido'
-          ? `Has recibido ${sol.presupuestos.length} presupuestos`
+          ? (sol.presupuestos.length > 1 ? `Has recibido ${sol.presupuestos.length} presupuestos` : `${Datos.profesional(sol.pros[0]).nombre} te ha enviado su presupuesto`)
           : `${Datos.profesional(sol.pros[0]).nombre} ha propuesto una cita`;
         UI.aviso(texto, { accion: 'Ver', href: destino, ms: 10000 });
       }
@@ -148,7 +154,19 @@ const App = {
   }
 };
 
-window.addEventListener('hashchange', () => { UI.limpiarAviso(); App.pintar(); });
+/* Pila de pantallas visitadas para que «Volver» vaya a la anterior real */
+App.pila = [location.hash || '#/acceso'];
+App.reemplazar = ruta => {
+  history.replaceState(null, '', '#' + ruta);
+  App.pila[App.pila.length - 1] = '#' + ruta;
+};
+window.addEventListener('hashchange', () => {
+  const h = location.hash;
+  if (App.pila.length > 1 && App.pila[App.pila.length - 2] === h) App.pila.pop();
+  else if (App.pila[App.pila.length - 1] !== h) App.pila.push(h);
+  UI.limpiarAviso();
+  App.pintar();
+});
 Store.avanzar();
 App.pintar();
 App.vigilar();

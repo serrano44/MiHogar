@@ -70,7 +70,7 @@ Pantallas.resultados = ({ params, m }) => {
   const tarjeta = p => `
     <article class="tarjeta">
       <div class="d-flex gap-3">
-        <div class="avatar" aria-hidden="true">${UI.iniciales(p.nombre)}</div>
+        ${UI.fotoLocal(p, 64)}
         <div class="flex-grow-1">
           <h3 class="h6 fw-bold mb-1">${p.nombre}</h3>
           <div>${UI.nota(p.nota)} <i class="bi bi-star-fill text-warning" aria-hidden="true"></i>
@@ -168,7 +168,7 @@ Pantallas.profesional = ({ params, m }) => {
     nav: 'buscar',
     html: `
       <div class="d-flex gap-3 align-items-center">
-        <div class="avatar grande" aria-hidden="true">${UI.iniciales(p.nombre)}</div>
+        ${UI.fotoLocal(p, 80)}
         <div>
           <h2 class="h5 fw-bold mb-1">${p.nombre}</h2>
           <div>${UI.nota(p.nota)} <i class="bi bi-star-fill text-warning" aria-hidden="true"></i> · ${p.opiniones} opiniones verificadas</div>
@@ -193,6 +193,11 @@ Pantallas.profesional = ({ params, m }) => {
       <section class="seccion">
         <h3>Certificaciones y zona</h3>
         <p class="mb-0">${p.certificaciones || 'Profesional verificado · Valencia'}</p>
+      </section>
+
+      <section class="seccion">
+        <h3>Trabajos anteriores</h3>
+        <div class="trabajos">${[0, 1, 2, 3].map(i => UI.fotoTrabajo(p.esp, i)).join('')}</div>
       </section>
 
       <section class="seccion">
