@@ -392,6 +392,7 @@ Pantallas.subirDocumento = () => {
           <input id="d-hasta" type="date" class="form-control" min="2026-12-15">
           <div class="invalid-feedback">Indica hasta cuándo dura la garantía.</div>
         </div>
+        <div class="hueco-barra-guardar"></div>
         <div class="barra-guardar d-grid"><button class="btn btn-primary">Guardar documento</button></div>
       </form>`,
     montar(raiz) {

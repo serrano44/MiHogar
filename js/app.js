@@ -160,7 +160,9 @@ App.reemplazar = ruta => {
   history.replaceState(null, '', '#' + ruta);
   App.pila[App.pila.length - 1] = '#' + ruta;
 };
+App.navegaciones = 0;
 window.addEventListener('hashchange', () => {
+  App.navegaciones++;
   const h = location.hash;
   if (App.pila.length > 1 && App.pila[App.pila.length - 2] === h) App.pila.pop();
   else if (App.pila[App.pila.length - 1] !== h) App.pila.push(h);

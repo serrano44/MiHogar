@@ -32,6 +32,18 @@ function textoRecibe(b) {
   return Datos.contacto(b.recibe).corto;
 }
 
+/* Avisos de una solicitud: por defecto, los del perfil */
+function avisosDe(b) {
+  const u = Store.get().usuario;
+  return b.avisos || { whatsapp: u.avisoWhatsapp, email: u.avisoEmail };
+}
+
+function textoAvisos(av) {
+  if (!av) return 'Avisos por WhatsApp y email';
+  const canales = [av.whatsapp && 'WhatsApp', av.email && 'email'].filter(Boolean);
+  return canales.length ? 'Avisos por ' + canales.join(' y ') : 'Sin avisos';
+}
+
 /* Urgente si se marcó el interruptor o se eligió una franja de hoy */
 function esUrgente(b) {
   return !!b.urgente || b.franjas.some(f => f.dia === 'hoy');
@@ -91,7 +103,9 @@ Pantallas.solicitudNueva = ({ params }) => {
   }
   const b = Store.get().borrador;
   const pros = b.esp ? Datos.delEsp(b.esp, true) : [];
-  const volver = b.origen || '/';
+  /* Desde «Editar» de la 11 solo se cambia lo necesario y se vuelve a revisar */
+  const editar = params.get('editar');
+  const volver = editar ? '/solicitudes/nueva/revisar' : (b.origen || '/');
 
   return {
     titulo: 'Pedir presupuesto',
@@ -145,7 +159,7 @@ Pantallas.solicitudNueva = ({ params }) => {
           <div id="err-pros" class="text-danger pequeno d-none">Elige al menos un profesional.</div>
           <a href="#/profesionales/anadir?desde=solicitud" class="d-inline-block mt-1">+ Añadir otro profesional o uno recomendado</a>
         </fieldset>
-        <div class="d-grid"><button type="submit" class="btn btn-primary">Siguiente: elegir horario</button></div>
+        <div class="d-grid"><button type="submit" class="btn btn-primary">${editar ? 'Guardar y volver a revisar' : 'Siguiente: elegir horario'}</button></div>
       </form>`,
     montar(raiz) {
       const f = raiz.querySelector('#f-sol');
@@ -196,14 +210,36 @@ Pantallas.solicitudNueva = ({ params }) => {
           s.borrador.dia = s.borrador.urgente ? 'hoy' : (s.borrador.dia || 'mie');
           s.borrador.franjas = s.borrador.franjas.filter(fr => s.borrador.pros.some(id => Datos.libres(Datos.profesional(id), fr.dia).includes(fr.hora)));
         });
+        if (editar) {
+          /* Si con el cambio ya no vale ninguna franja elegida, hay que elegirla de nuevo */
+          if (!Store.get().borrador.franjas.length) {
+            UI.aviso('Con este cambio hay que elegir de nuevo el horario.');
+            UI.ir('/solicitudes/nueva/horario?editar=franjas');
+          } else {
+            UI.ir('/solicitudes/nueva/revisar');
+          }
+          return;
+        }
         UI.ir(Store.get().sesion ? '/solicitudes/nueva/horario' : '/registro?desde=solicitud');
       });
+      /* Lleva directamente al campo que se quiere editar */
+      const objetivo = { servicio: '#s-esp', descripcion: '#s-desc', fotos: '.fotos', pros: '#lista-pros' }[editar];
+      if (objetivo && App._editadoNav !== App.navegaciones) {
+        App._editadoNav = App.navegaciones;
+        /* Después de que la pantalla se pinte y ponga el foco en el título */
+        setTimeout(() => {
+          const el = raiz.querySelector(objetivo);
+          el.scrollIntoView({ block: 'center' });
+          if (el.focus) el.focus({ preventScroll: true });
+        }, 50);
+      }
     }
   };
 };
 
 /* 10 · Paso 2 de 3 */
-Pantallas.solicitudHorario = () => {
+Pantallas.solicitudHorario = ({ params } = { params: new URLSearchParams() }) => {
+  const editar = params.get('editar');
   const b = Store.get().borrador;
   if (!b || !b.pros.length) return Pantallas.solicitudNueva({ params: new URLSearchParams() });
   const pros = b.pros.map(Datos.profesional);
@@ -216,7 +252,7 @@ Pantallas.solicitudHorario = () => {
 
   return {
     titulo: '¿Cuándo te viene bien?',
-    volver: '/solicitudes/nueva',
+    volver: editar ? '/solicitudes/nueva/revisar' : '/solicitudes/nueva',
     nav: 'buscar',
     html: `
       <p class="paso">Paso 2 de 3 · Disponibilidad</p>
@@ -244,7 +280,7 @@ Pantallas.solicitudHorario = () => {
         ${CONTACTOS.map(c => `<option value="${c.id}" ${b.recibe === c.id ? 'selected' : ''}>${c.texto}</option>`).join('')}
       </select>
       <div class="caja info pequeno"><i class="bi bi-lock-fill" aria-hidden="true"></i> Tu dirección solo se comparte al confirmar la cita.</div>
-      <div class="d-grid mt-3"><button type="button" id="siguiente" class="btn btn-primary">Siguiente: revisar y enviar</button></div>`,
+      <div class="d-grid mt-3"><button type="button" id="siguiente" class="btn btn-primary">${editar ? 'Guardar y volver a revisar' : 'Siguiente: revisar y enviar'}</button></div>`,
     montar(raiz) {
       raiz.querySelectorAll('.dia').forEach(btn => btn.addEventListener('click', () => {
         Store.cambiar(s => { s.borrador.dia = btn.dataset.dia; });
@@ -273,6 +309,13 @@ Pantallas.solicitudHorario = () => {
         }
         UI.ir('/solicitudes/nueva/revisar');
       });
+      if (editar === 'recibe' && App._editadoNav !== App.navegaciones) {
+        App._editadoNav = App.navegaciones;
+        setTimeout(() => {
+          recibe.scrollIntoView({ block: 'center' });
+          recibe.focus({ preventScroll: true });
+        }, 50);
+      }
     }
   };
 };
@@ -297,12 +340,28 @@ Pantallas.solicitudRevisar = () => {
     html: `
       <p class="paso">Paso 3 de 3 · Revisa y confirma</p>
       <div class="progreso" role="progressbar" aria-label="Paso 3 de 3" aria-valuemin="0" aria-valuemax="3" aria-valuenow="3"><div style="width: 100%"></div></div>
-      ${fila(`Servicio${coste.urg ? ` · hoy con urgencia (+${pros[0].urgencia} €)` : ''}`, `${esp.nombre} · ${UI.esc(b.descripcion)}`, '/solicitudes/nueva')}
-      ${fila('Fotos', b.fotos ? `${b.fotos} foto${b.fotos > 1 ? 's' : ''} adjunta${b.fotos > 1 ? 's' : ''}` : 'Sin fotos', '/solicitudes/nueva')}
-      ${fila('Enviar a', pros.map(p => p.nombre).join(', '), '/solicitudes/nueva')}
-      ${fila('Franjas elegidas', b.franjas.map(textoFranja).join(' · '), '/solicitudes/nueva/horario')}
-      ${fila('Recibe al profesional', textoRecibe(b), '/solicitudes/nueva/horario')}
-      ${fila('Avisos', 'WhatsApp y email', '/perfil/datos')}
+      ${fila(`Servicio${coste.urg ? ` · hoy con urgencia (+${pros[0].urgencia} €)` : ''}`, `${esp.nombre} · ${UI.textoLargo(b.descripcion)}`, '/solicitudes/nueva?editar=servicio')}
+      ${fila('Fotos', b.fotos ? `${b.fotos} foto${b.fotos > 1 ? 's' : ''} adjunta${b.fotos > 1 ? 's' : ''}` : 'Sin fotos', '/solicitudes/nueva?editar=fotos')}
+      ${fila('Enviar a', pros.map(p => p.nombre).join(', '), '/solicitudes/nueva?editar=pros')}
+      ${fila('Franjas elegidas', b.franjas.map(textoFranja).join(' · '), '/solicitudes/nueva/horario?editar=franjas')}
+      ${fila('Recibe al profesional', textoRecibe(b), '/solicitudes/nueva/horario?editar=recibe')}
+      <div class="fila-resumen">
+        <div class="w-100">
+          <div class="etq">Avisos de esta solicitud</div>
+          <div class="d-flex gap-4 flex-wrap mt-1">
+            <div class="form-check form-switch m-0">
+              <input class="form-check-input" type="checkbox" role="switch" id="av-wa" ${avisosDe(b).whatsapp ? 'checked' : ''}>
+              <label class="form-check-label" for="av-wa">WhatsApp</label>
+            </div>
+            <div class="form-check form-switch m-0">
+              <input class="form-check-input" type="checkbox" role="switch" id="av-email" ${avisosDe(b).email ? 'checked' : ''}>
+              <label class="form-check-label" for="av-email">Email</label>
+            </div>
+          </div>
+          <div id="sin-avisos" class="texto-aviso pequeno mt-1 ${avisosDe(b).whatsapp || avisosDe(b).email ? 'd-none' : ''}" role="status">
+            Sin avisos no sabrás cuándo responde el profesional. Solo lo verás entrando en Solicitudes.</div>
+        </div>
+      </div>
       <div class="caja info">
         ${pros.length > 1
           ? 'Cada profesional te enviará su presupuesto desglosado para que puedas compararlos.'
@@ -314,6 +373,13 @@ Pantallas.solicitudRevisar = () => {
       <div class="d-grid"><button type="button" id="enviar" class="btn btn-primary">Confirmar y enviar solicitud</button></div>
       <p class="pequeno texto-gris mt-2 text-center">Cancelación gratis hasta 24 h antes o si el técnico se retrasa.</p>`,
     montar(raiz) {
+      const cambiarAvisos = () => {
+        const av = { whatsapp: raiz.querySelector('#av-wa').checked, email: raiz.querySelector('#av-email').checked };
+        Store.cambiar(s => { s.borrador.avisos = av; });
+        raiz.querySelector('#sin-avisos').classList.toggle('d-none', av.whatsapp || av.email);
+      };
+      raiz.querySelector('#av-wa').addEventListener('change', cambiarAvisos);
+      raiz.querySelector('#av-email').addEventListener('change', cambiarAvisos);
       raiz.querySelector('#enviar').addEventListener('click', () => {
         const id = 'sol-' + Date.now().toString(36);
         Store.cambiar(s => {
@@ -326,6 +392,7 @@ Pantallas.solicitudRevisar = () => {
             pros: bb.pros,
             franjas: bb.franjas,
             recibe: textoRecibe(bb),
+            avisos: avisosDe(bb),
             urgente: esUrgente(bb),
             flujo: bb.pros.length > 1 ? 'varios' : esUrgente(bb) ? 'urgente' : 'presupuesto',
             equipo: bb.equipo || null,
@@ -371,7 +438,7 @@ Pantallas.solicitudEnviada = ({ params }) => {
         <div class="d-flex justify-content-between"><strong>Resumen de tu solicitud</strong>${UI.estadoSolicitud('enviada')}</div>
         <div class="mt-2">${Datos.especialidad(sol.esp).nombre} · ${UI.esc(sol.descripcion)}</div>
         <div>${sol.franjas.map(textoFranja).join(' · ')}</div>
-        <div class="pequeno texto-gris">Recibe: ${sol.recibe} · Avisos por WhatsApp y email</div>
+        <div class="pequeno texto-gris">Recibe: ${sol.recibe} · ${textoAvisos(sol.avisos)}</div>
       </div>
       <h2>¿Qué pasa ahora?</h2>
       <ol class="pasos-siguientes">
@@ -442,7 +509,7 @@ Pantallas.citaPropuesta = ({ m }) => {
         </div>
         <button type="button" id="confirmar" class="btn btn-primary">Confirmar cita</button>
       </div>
-      <p class="pequeno texto-gris mt-2 text-center">Te avisaremos por WhatsApp y email al confirmar.</p>`,
+      <p class="pequeno texto-gris mt-2 text-center">${sol.avisos && !sol.avisos.whatsapp && !sol.avisos.email ? 'Has desactivado los avisos de esta solicitud.' : textoAvisos(sol.avisos).replace('Avisos por', 'Te avisaremos por') + ' al confirmar.'}</p>`,
     montar(raiz) {
       raiz.querySelector('#confirmar').addEventListener('click', () => {
         Store.cambiar(s => {
