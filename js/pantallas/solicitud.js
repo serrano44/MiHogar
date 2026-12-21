@@ -83,7 +83,8 @@ function costeOrientativo(b) {
 
 /* 09 · Paso 1 de 3 */
 Pantallas.solicitudNueva = ({ params }) => {
-  if (params.has('pro') || params.has('nuevo') || !Store.get().borrador) {
+  /* Llegar con ?esp= o ?equipo= también empieza una solicitud nueva (si no, se reutilizaba un borrador a medias) */
+  if (params.has('pro') || params.has('nuevo') || params.has('esp') || params.has('equipo') || !Store.get().borrador) {
     const b = nuevoBorrador(params.get('pro'), params.has('hoy'));
     /* Desde el catálogo (07) o Equipos (28) llega el servicio ya elegido */
     if (params.get('esp')) {
@@ -106,6 +107,8 @@ Pantallas.solicitudNueva = ({ params }) => {
   /* Desde «Editar» de la 11 solo se cambia lo necesario y se vuelve a revisar */
   const editar = params.get('editar');
   const volver = editar ? '/solicitudes/nueva/revisar' : (b.origen || '/');
+  /* Revisión de un equipo (28): el servicio es el de ese equipo y no se cambia */
+  const eqFijo = b.equipo && Datos.equipo(b.equipo);
 
   return {
     titulo: 'Pedir presupuesto',
@@ -116,12 +119,18 @@ Pantallas.solicitudNueva = ({ params }) => {
       <div class="progreso" role="progressbar" aria-label="Paso 1 de 3" aria-valuemin="0" aria-valuemax="3" aria-valuenow="1"><div style="width: 33%"></div></div>
       <form id="f-sol" novalidate>
         <div class="mb-3">
+          ${eqFijo ? `
+          <div class="fila-etiqueta"><span class="form-label" id="s-esp-etq">Servicio</span><span class="nota-obligatorio">* Campo obligatorio</span></div>
+          <div id="s-esp" class="campo-fijo" tabindex="-1" aria-labelledby="s-esp-etq">
+            ${Datos.especialidad(b.esp).nombre} · revisión de ${UI.esc(eqFijo.nombre)} (${UI.esc(eqFijo.marca)})
+          </div>
+          <div class="form-text">Es la revisión de este equipo. Para otro servicio, pide una solicitud nueva desde Buscar.</div>` : `
           <div class="fila-etiqueta"><label class="form-label" for="s-esp">Servicio <span class="obligatorio">*</span></label><span class="nota-obligatorio">* Campo obligatorio</span></div>
           <select id="s-esp" class="form-select" required>
             <option value="">Elige un servicio</option>
             ${ESPECIALIDADES.map(e => `<option value="${e.id}" ${e.id === b.esp ? 'selected' : ''}>${e.nombre}</option>`).join('')}
           </select>
-          <div class="invalid-feedback">Elige el servicio que necesitas.</div>
+          <div class="invalid-feedback">Elige el servicio que necesitas.</div>`}
         </div>
         <div class="mb-3">
           <label class="form-label" for="s-desc">¿Qué ocurre? <span class="obligatorio">*</span></label>
@@ -279,6 +288,30 @@ Pantallas.solicitudHorario = ({ params } = { params: new URLSearchParams() }) =>
       <select id="recibe" class="form-select">
         ${CONTACTOS.map(c => `<option value="${c.id}" ${b.recibe === c.id ? 'selected' : ''}>${c.texto}</option>`).join('')}
       </select>
+      ${b.alternativo ? `
+        <div class="alternativo mt-2">
+          <span><span class="pequeno texto-gris d-block">Contacto alternativo</span>${UI.esc(b.alternativo)}</span>
+          <button type="button" id="quitar-alt" class="btn btn-outline-danger btn-sm">Quitar</button>
+        </div>` : `
+        <button type="button" id="anadir-alt" class="btn btn-link p-0 mt-2 fw-semibold" aria-expanded="false" aria-controls="form-alt">+ Añadir contacto alternativo</button>
+        <div id="form-alt" class="tarjeta mt-2 d-none">
+          <p class="pequeno texto-gris mb-2">Por si el profesional no localiza a quien le recibe.</p>
+          <label class="form-label" for="alt-sel">Contacto alternativo</label>
+          <select id="alt-sel" class="form-select mb-2">
+            ${CONTACTOS.filter(c => c.id !== b.recibe).map(c => `<option value="${c.id}">${c.texto}</option>`).join('')}
+            <option value="otro">Otra persona…</option>
+          </select>
+          <div id="alt-otro" class="d-none">
+            <label class="form-label" for="alt-nombre">Nombre <span class="obligatorio">*</span></label>
+            <input id="alt-nombre" class="form-control mb-1" placeholder="Por ejemplo: Lola (vecina)">
+            <div class="invalid-feedback mb-2">Escribe su nombre.</div>
+            ${UI.campoTelefono({ id: 'alt-tel', etiqueta: 'Teléfono' })}
+          </div>
+          <div class="d-flex gap-2 mt-3">
+            <button type="button" id="cancelar-alt" class="btn btn-outline-primary flex-fill">Cancelar</button>
+            <button type="button" id="guardar-alt" class="btn btn-primary flex-fill">Añadir</button>
+          </div>
+        </div>`}
       <div class="caja info pequeno"><i class="bi bi-lock-fill" aria-hidden="true"></i> Tu dirección solo se comparte al confirmar la cita.</div>
       <div class="d-grid mt-3"><button type="button" id="siguiente" class="btn btn-primary">${editar ? 'Guardar y volver a revisar' : 'Siguiente: revisar y enviar'}</button></div>`,
     montar(raiz) {
@@ -298,7 +331,50 @@ Pantallas.solicitudHorario = ({ params } = { params: new URLSearchParams() }) =>
       }));
       const recibe = raiz.querySelector('#recibe');
       recibe.addEventListener('change', () => {
-        Store.cambiar(s => { s.borrador.recibe = recibe.value; });
+        Store.cambiar(s => {
+          s.borrador.recibe = recibe.value;
+          /* El alternativo no puede ser la misma persona que recibe */
+          if (s.borrador.alternativo && s.borrador.alternativo === Datos.contacto(recibe.value).texto) s.borrador.alternativo = null;
+        });
+        App.pintar({ mantenerScroll: true });
+      });
+      /* Contacto alternativo (como en el boceto) */
+      const on = (sel, ev, fn) => { const el = raiz.querySelector(sel); if (el) el.addEventListener(ev, fn); };
+      on('#anadir-alt', 'click', e => {
+        raiz.querySelector('#form-alt').classList.remove('d-none');
+        e.currentTarget.classList.add('d-none');
+        e.currentTarget.setAttribute('aria-expanded', 'true');
+        raiz.querySelector('#alt-sel').focus();
+      });
+      on('#cancelar-alt', 'click', () => {
+        raiz.querySelector('#form-alt').classList.add('d-none');
+        raiz.querySelector('#anadir-alt').classList.remove('d-none');
+        raiz.querySelector('#anadir-alt').setAttribute('aria-expanded', 'false');
+      });
+      on('#alt-sel', 'change', e => raiz.querySelector('#alt-otro').classList.toggle('d-none', e.target.value !== 'otro'));
+      on('#guardar-alt', 'click', () => {
+        const sel = raiz.querySelector('#alt-sel').value;
+        let texto;
+        if (sel === 'otro') {
+          const nombre = raiz.querySelector('#alt-nombre');
+          const okNombre = nombre.value.trim().length > 0;
+          nombre.classList.toggle('is-invalid', !okNombre);
+          const okTel = UI.validarTelefono(raiz, 'alt-tel');
+          raiz.querySelector('#alt-tel').classList.toggle('is-invalid', !okTel);
+          if (!okNombre) { nombre.focus(); return; }
+          if (!okTel) { raiz.querySelector('#alt-tel').focus(); return; }
+          texto = `${nombre.value.trim()} · ${UI.contacto(raiz, 'alt-tel')}`;
+        } else {
+          texto = Datos.contacto(sel).texto;
+        }
+        Store.cambiar(s => { s.borrador.alternativo = texto; });
+        UI.aviso('Contacto alternativo añadido.');
+        App.pintar({ mantenerScroll: true });
+      });
+      on('#quitar-alt', 'click', () => {
+        Store.cambiar(s => { s.borrador.alternativo = null; });
+        UI.aviso('Contacto alternativo quitado.');
+        App.pintar({ mantenerScroll: true });
       });
       raiz.querySelector('#siguiente').addEventListener('click', () => {
         const bb = Store.get().borrador;
@@ -344,7 +420,7 @@ Pantallas.solicitudRevisar = () => {
       ${fila('Fotos', b.fotos ? `${b.fotos} foto${b.fotos > 1 ? 's' : ''} adjunta${b.fotos > 1 ? 's' : ''}` : 'Sin fotos', '/solicitudes/nueva?editar=fotos')}
       ${fila('Enviar a', pros.map(p => p.nombre).join(', '), '/solicitudes/nueva?editar=pros')}
       ${fila('Franjas elegidas', b.franjas.map(textoFranja).join(' · '), '/solicitudes/nueva/horario?editar=franjas')}
-      ${fila('Recibe al profesional', textoRecibe(b), '/solicitudes/nueva/horario?editar=recibe')}
+      ${fila('Recibe al profesional', textoRecibe(b) + (b.alternativo ? `<br><span class="pequeno texto-gris">Alternativo: ${UI.esc(b.alternativo)}</span>` : ''), '/solicitudes/nueva/horario?editar=recibe')}
       <div class="fila-resumen">
         <div class="w-100">
           <div class="etq">Avisos de esta solicitud</div>
@@ -386,12 +462,13 @@ Pantallas.solicitudRevisar = () => {
           const bb = s.borrador;
           s.solicitudes.unshift({
             id,
-            titulo: tituloCorto(bb.descripcion),
+            titulo: bb.equipo && Datos.equipo(bb.equipo) ? `Revisión ${Datos.equipo(bb.equipo).nombre.toLowerCase()}` : tituloCorto(bb.descripcion),
             esp: bb.esp,
             descripcion: bb.descripcion.trim(),
             pros: bb.pros,
             franjas: bb.franjas,
             recibe: textoRecibe(bb),
+            alternativo: bb.alternativo || null,
             avisos: avisosDe(bb),
             urgente: esUrgente(bb),
             flujo: bb.pros.length > 1 ? 'varios' : esUrgente(bb) ? 'urgente' : 'presupuesto',
@@ -438,7 +515,7 @@ Pantallas.solicitudEnviada = ({ params }) => {
         <div class="d-flex justify-content-between"><strong>Resumen de tu solicitud</strong>${UI.estadoSolicitud('enviada')}</div>
         <div class="mt-2">${Datos.especialidad(sol.esp).nombre} · ${UI.esc(sol.descripcion)}</div>
         <div>${sol.franjas.map(textoFranja).join(' · ')}</div>
-        <div class="pequeno texto-gris">Recibe: ${sol.recibe} · ${textoAvisos(sol.avisos)}</div>
+        <div class="pequeno texto-gris">Recibe: ${sol.recibe}${sol.alternativo ? ` (alternativo: ${UI.esc(sol.alternativo)})` : ''} · ${textoAvisos(sol.avisos)}</div>
       </div>
       <h2>¿Qué pasa ahora?</h2>
       <ol class="pasos-siguientes">
@@ -500,7 +577,7 @@ Pantallas.citaPropuesta = ({ m }) => {
       <p class="mb-1">El profesional propone:</p>
       <p class="h4 fw-bold mb-1">${textoCita}</p>
       <p class="texto-ok"><i class="bi bi-check-circle"></i> Es una de las franjas que elegiste</p>
-      <div class="fila-resumen"><div><div class="etq">Recibe</div>${sol.recibe}</div></div>
+      <div class="fila-resumen"><div><div class="etq">Recibe</div>${sol.recibe}${sol.alternativo ? `<br><span class="pequeno texto-gris">Alternativo: ${UI.esc(sol.alternativo)}</span>` : ''}</div></div>
       <div class="fila-resumen"><div><div class="etq">Coste orientativo</div>${sol.garantia ? 'Sin coste: reparación en garantía' : `${UI.euros(sol.coste)} (IVA incl.) · 1 h de trabajo${sol.urgente ? ' con urgencia' : ''}`}</div></div>
       <div class="d-grid gap-2 mt-3">
         <div class="d-flex gap-2">

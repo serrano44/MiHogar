@@ -451,3 +451,9 @@ button.vista-previa { width: 100%; height: auto; padding: 14px; background: #f1f
 
 /* Prefijo del teléfono: solo lo justo para «+351» */
 .input-group > .prefijo { flex: 0 0 5.75rem; width: 5.75rem; padding-right: 1.75rem; background-position: right .5rem center; }
+
+/* 10 · contacto alternativo ya añadido */
+.alternativo {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  border: 1px solid #c9ced4; border-radius: 10px; padding: 10px 12px;
+}
