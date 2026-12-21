@@ -28,8 +28,8 @@ Pantallas.queLePasa = ({ params }) => {
       <form id="f-pasa" role="search">
         <label class="form-label" for="pasa">Cuéntanos qué le pasa a tu casa</label>
         <div class="d-flex gap-2">
-          <input id="pasa" class="form-control" value="${UI.esc(q)}" placeholder="Por ejemplo: la caldera hace ruido">
-          <button class="btn btn-primary">Buscar</button>
+          <input id="pasa" class="form-control" style="min-width: 0" value="${UI.esc(q)}" placeholder="Por ejemplo: la caldera hace ruido">
+          <button class="btn btn-primary flex-shrink-0 text-nowrap">Buscar</button>
         </div>
       </form>
       ${sugerencia}
